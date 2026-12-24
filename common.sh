@@ -43,8 +43,18 @@ sync_chromium() {
 
 set_keys() {
     mkdir -p $SCRIPT_DIR/keys
-    echo $LOCAL_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/local.properties
-    echo $STORE_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/test.jks
+    if [ -n "$LOCAL_TEST_JKS" ] && [ -n "$STORE_TEST_JKS" ]; then
+        echo $LOCAL_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/local.properties
+        echo $STORE_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/test.jks
+    else
+        # GERAL-OVERLAY: keystore tes sekali pakai untuk build pertama
+        echo "GERAL: secrets keystore kosong, membuat keystore tes di runner"
+        printf 'storePassword=geraltest\nkeyPassword=geraltest\nkeyAlias=geral\n' > $SCRIPT_DIR/keys/local.properties
+        keytool -genkeypair -v -keystore $SCRIPT_DIR/keys/test.jks -alias geral \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass geraltest -keypass geraltest \
+            -dname "CN=Geral Browser, O=Geral, C=ID"
+    fi
     unset LOCAL_TEST_JKS
     unset STORE_TEST_JKS
 }

@@ -1,0 +1,23 @@
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Nerds Bridge"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Konektor kustom Muse untuk Titanium Browser lewat relay pribadi Nerds: akses web, baca, klik, isi formulir non-sensitif, screenshot. Password/OTP/pembayaran/seed tidak pernah diisi Muse.",
+  "manifest_version": 3,
+  "name": "Nerds Bridge — Konektor Muse (Titanium)",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "scripting",
+    "activeTab"
+  ],
+  "version": "1.3.4",
+  "host_permissions": [
+    "<all_urls>"
+  ]
+}

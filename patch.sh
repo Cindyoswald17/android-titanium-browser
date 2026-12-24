@@ -2,7 +2,7 @@
 
 mkdir -p chrome/android/java/res_titanium_base
 cp $SCRIPT_DIR/res/drawable/themed_app_icon.xml chrome/android/java/res_titanium_base/drawable/themed_app_icon.xml
-for icon in $(find chrome/android/java/res_titanium_base -type f -name '*.png'); do convert $icon -fill navy -tint 36 $icon && $SCRIPT_DIR/res/icon.sh $icon; done
+for icon in $(find chrome/android/java/res_titanium_base -type f -name '*.png'); do convert $icon -fill '#7C5CFF' -tint 36 $icon && $SCRIPT_DIR/res/icon.sh $icon; done
 sed -i 's|<application |<application android:extractNativeLibs="false" |' chrome/android/java/AndroidManifest.xml
 sed -i 's|<data android:mimeType="message/rfc822"/>|<data android:mimeType="message/rfc822"/><data android:mimeType="application/pdf"/>|' chrome/android/java/AndroidManifest.xml
 sed -i '/com.google.ar.core.min_apk_version/d' third_party/arcore-android-sdk-client/AndroidManifest_basesplit.xml
@@ -196,3 +196,18 @@ sed -i 's/|| mSupportedProfileType == SupportedProfileType.REGULAR) {/|| mSuppor
 sed -i 's/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD) {/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD || mSupportedProfileType == SupportedProfileType.MIXED) {/' chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 
 export PATCHED=1
+
+# GERAL-OVERLAY label+tema
+# Label tampil Geral Browser (internal tetap Titanium)
+for f in $(grep -rl '>Titanium<' chrome/android/java/res* 2>/dev/null); do
+  sed -i 's/>Titanium</>Geral Browser</g' "$f" || true
+done
+# Aksen tema Geral: ungu/teal mengganti biru Google
+for f in $(grep -rl '#1A73E8\|#4285F4' chrome/android/java/res* components/browser_ui/styles/android/java/res* 2>/dev/null | head -20); do
+  sed -i 's/#1A73E8/#7C5CFF/g; s/#4285F4/#2DD4BF/g' "$f" || true
+done
+# Pastikan bundled extensions dist ada walau kosong
+mkdir -p titanium/dist
+[ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
+[ -f titanium/dist/bundled.json ] || echo '{}' > titanium/dist/bundled.json
+[ -f titanium/dist/stage_bundled_extensions.inc ] || cp $SCRIPT_DIR/extensions/stage_bundled_extensions.inc titanium/dist/

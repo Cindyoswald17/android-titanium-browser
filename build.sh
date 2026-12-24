@@ -4,6 +4,9 @@ set_keys
 install_deps
 sudo dpkg --add-architecture i386; sudo apt-get update; sudo apt-get install -y libgcc-s1:i386
 
+# GERAL-OVERLAY disk: bebaskan ruang runner ubuntu-latest
+sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+df -h / | tail -1
 fetch_chromium
 sync_chromium
 ./build/install-build-deps.sh --no-prompt

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+ *{box-sizing:border-box}
+ html,body{margin:0;padding:0;background:#0f1115}
+ body{font-family:system-ui,-apple-system,sans-serif;width:100%;min-width:320px;max-width:520px;margin:0 auto;padding:20px 18px 28px;color:#f2f4f8;font-size:16px;line-height:1.45}
+ h1{font-size:22px;margin:0 0 6px} p{font-size:14px;color:#9aa4b5;line-height:1.55;margin:0}
+ label{font-size:14px;color:#c6cedd;display:block;margin:16px 0 6px;font-weight:600}
+ input[type=text],input:not([type]){width:100%;padding:13px 12px;border-radius:10px;border:1px solid #2a3040;background:#1a1e27;color:#fff;font-size:16px}
+ button{width:100%;min-height:50px;padding:13px;border:0;border-radius:12px;background:#4f8cff;color:#fff;font-weight:700;font-size:16px;margin-top:14px;cursor:pointer}
+ button.secondary{background:#232936} button.grant{background:#0e7a5f}
+ .row{display:flex;align-items:center;gap:12px;margin-top:16px;font-size:15px;min-height:32px}
+ .row input[type=checkbox]{width:24px;height:24px;flex:0 0 auto;accent-color:#4f8cff}
+ #status{font-size:14px;margin-top:16px;white-space:pre-wrap;color:#2dd4bf;word-break:break-word}
+ #status.err{color:#ff6b6b}
+</style></head><body>
+<h1>Nerds Bridge — Titanium</h1>
+<p>Hubungkan browser ini ke Muse lewat relay pribadi kamu. Muse hanya bisa akses web, baca, klik, isi formulir non-sensitif, screenshot, dan submit selama saklar terkait menyala. Password/OTP/pembayaran tidak pernah diisi Muse.</p>
+<label>Relay URL (https)</label>
+<input id="relay" value="https://nerds-browser-relay.vercel.app">
+<label>Kode pairing (dari Muse)</label>
+<input id="code" placeholder="XXXX-XXXX" autocomplete="off">
+<button id="pair">Pair &amp; nyalakan</button>
+<button id="grant" class="grant">Izinkan semua situs (buat screenshot)</button>
+<div class="row"><input type="checkbox" id="enabled"><span>Izinkan Muse mengontrol tab</span></div>
+<div class="row"><input type="checkbox" id="allowRead"><span>Izinkan Muse membaca halaman + screenshot</span></div>
+<div class="row"><input type="checkbox" id="allowInteract"><span>Izinkan Muse klik + isi formulir (non-sensitif)</span></div>
+<div class="row"><input type="checkbox" id="allowSubmit"><span>Izinkan Muse submit formulir (tanpa field sensitif)</span></div>
+<button id="disconnect" class="secondary">Putuskan &amp; cabut token</button>
+<div id="status"></div>
+<script src="popup.js"></script>
+</body></html>
