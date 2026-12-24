@@ -44,7 +44,7 @@ jobs:
           STORE_TEST_JKS: ${{ secrets.STORE_TEST_JKS }}
         run: |
           echo "unix_time=$(date +%s)" >> $GITHUB_ENV
-          ./build.sh
+          bash build.sh
 
       - name: Set
         run: |
