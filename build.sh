@@ -1,7 +1,8 @@
 #!/bin/bash
+GERAL_BUILD_START=$(date +%s)
 source common.sh
 set_keys
-install_deps
+install_deps ccache
 sudo dpkg --add-architecture i386; sudo apt-get update; sudo apt-get install -y libgcc-s1:i386
 
 # GERAL-OVERLAY disk: bebaskan ruang runner ubuntu-latest
@@ -18,8 +19,36 @@ mkdir -p out/tmp out/release
 
 # GERAL: arm64 saja (Vivo Y18 arm64). Dua arsitektur + official build
 # menembus batas job 6 jam runner gratis (run #2 cancelled 6h0m).
+# Run #3 (arm64 + non-official) tetap cancelled 6h0m di 36.502/91.271
+# target (40%): compile penuh +-14 jam di 4 vCPU, tidak muat satu job.
+# Strategi: ccache (cc_wrapper) + checkpoint antar-run (checkpoint.py).
+# Compile dibatasi sendiri supaya checkpoint sempat tersimpan sebelum
+# batas 6 jam; run berikutnya memulihkan cache dan melanjutkan.
+# Jalankan workflow berulang (runner ubuntu-latest) sampai APK terbit.
+export CCACHE_DIR=$HOME/.ccache-geral
+export CCACHE_MAXSIZE=10G
+export CCACHE_COMPILERCHECK=content
+export CCACHE_HASHDIR=false
+export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,pch_defines,locale
+export CCACHE_BASEDIR=$PWD
+python3 $SCRIPT_DIR/checkpoint.py restore || true
+ccache -z >/dev/null 2>&1 || true
 echo "GERAL build mulai $(date -u +%FT%TZ) nproc=$(nproc)"; free -h | head -2; df -h / | tail -1
-autoninja -C out/Default chrome_public_apk chrome_public_bundle
+# Sisa anggaran compile: job 6 jam dikurangi setup yang sudah lewat dan
+# cadangan +-25 menit untuk menyimpan checkpoint.
+GERAL_NOW=$(date +%s)
+GERAL_COMPILE_BUDGET=$((GERAL_BUILD_START + 20100 - GERAL_NOW))
+if [ "$GERAL_COMPILE_BUDGET" -lt 3600 ]; then GERAL_COMPILE_BUDGET=3600; fi
+echo "GERAL anggaran compile ${GERAL_COMPILE_BUDGET}s"
+timeout -k 60 "$GERAL_COMPILE_BUDGET" autoninja -C out/Default chrome_public_apk chrome_public_bundle
+GERAL_RC=$?
+ccache -s || true
+if [ "$GERAL_RC" -ne 0 ]; then
+    echo "GERAL compile belum selesai (rc=$GERAL_RC), menyimpan checkpoint ccache"
+    python3 $SCRIPT_DIR/checkpoint.py save || true
+    echo "GERAL checkpoint selesai; jalankan workflow lagi (runner ubuntu-latest) untuk melanjutkan"
+    exit 1
+fi
 echo "GERAL autoninja selesai $(date -u +%FT%TZ)"; df -h / | tail -1
 mv $(find out/Default/apks -name 'Chrome*.apk') out/tmp/$VERSION-arm64-v8a.apk
 mv $(find out/Default/apks -name 'Chrome*.aab') out/tmp/$VERSION-arm64-v8a.aab
