@@ -28,11 +28,12 @@ mkdir -p out/tmp out/release
 export CCACHE_DIR=$HOME/.ccache-geral
 export CCACHE_MAXSIZE=10G
 export CCACHE_COMPILERCHECK=content
-export CCACHE_HASHDIR=false
+export CCACHE_NOHASHDIR=true # run #5 gagal: CCACHE_HASHDIR=false ditolak ccache (boolean tidak valid)
 export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,pch_defines,locale
 export CCACHE_BASEDIR=$PWD
 python3 $SCRIPT_DIR/checkpoint.py restore || true
-ccache -z >/dev/null 2>&1 || true
+mkdir -p "$CCACHE_DIR"
+if ! ccache -z; then echo "GERAL konfigurasi ccache tidak valid, berhenti sebelum compile"; exit 1; fi
 echo "GERAL build mulai $(date -u +%FT%TZ) nproc=$(nproc)"; free -h | head -2; df -h / | tail -1
 # Sisa anggaran compile: job 6 jam dikurangi setup yang sudah lewat dan
 # cadangan +-25 menit untuk menyimpan checkpoint.
