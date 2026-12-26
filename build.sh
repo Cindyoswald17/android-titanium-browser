@@ -29,7 +29,14 @@ export CCACHE_DIR=$HOME/.ccache-geral
 export CCACHE_MAXSIZE=10G
 export CCACHE_COMPILERCHECK=content
 export CCACHE_NOHASHDIR=true # run #5 gagal: CCACHE_HASHDIR=false ditolak ccache (boolean tidak valid)
-export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,pch_defines,locale
+# Run #6/#7: checkpoint tersimpan tapi progres nyaris diam (54,1% ->
+# 55,4% dalam 5j35m) karena 84,78% panggilan compiler UNCACHEABLE
+# (cacheable hanya 4.351/28.581, hit 100% dari yang cacheable).
+# Manual ccache: kompilasi -fmodules tidak di-cache kecuali
+# sloppiness=modules + direct mode + depend mode. Tambahkan keduanya;
+# probe di bawah membuktikan/menolak hipotesis ini dalam 15 menit.
+export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,pch_defines,locale,modules
+export CCACHE_DEPEND=true
 export CCACHE_BASEDIR=$PWD
 python3 $SCRIPT_DIR/checkpoint.py restore || true
 mkdir -p "$CCACHE_DIR"
@@ -41,9 +48,33 @@ GERAL_NOW=$(date +%s)
 GERAL_COMPILE_BUDGET=$((GERAL_BUILD_START + 20100 - GERAL_NOW))
 if [ "$GERAL_COMPILE_BUDGET" -lt 3600 ]; then GERAL_COMPILE_BUDGET=3600; fi
 echo "GERAL anggaran compile ${GERAL_COMPILE_BUDGET}s"
+# Diagnostik flag compile sebenarnya dari file ninja hasil gn gen.
+for GERAL_PAT in fmodules fmodule-file fprebuilt-module-path fprebuilt-implicit-modules Xclang ftime-trace; do
+    echo "GERAL flag -$GERAL_PAT: $(grep -o -e "-$GERAL_PAT" out/Default/build.ninja out/Default/toolchain.ninja 2>/dev/null | wc -l) kemunculan"
+done
+# Probe 15 menit target base (C++ khas): bila mayoritas panggilan
+# compiler tetap uncacheable, checkpoint antar-run tidak akan maju,
+# jadi berhenti dini + simpan checkpoint + tampilkan alasan verbose
+# ccache, daripada membakar 5,5 jam untuk progres ~1%.
+timeout -k 30 900 autoninja -C out/Default base || true
+ccache -s -v || true
+GERAL_STATS=$(ccache -s 2>/dev/null)
+GERAL_UNCACHEABLE=$(echo "$GERAL_STATS" | awk '/Uncacheable calls/ {print $3}')
+GERAL_TOTALCALLS=$(echo "$GERAL_STATS" | awk '/Uncacheable calls/ {print $5}')
+echo "GERAL probe ccache: uncacheable=${GERAL_UNCACHEABLE:-?} total=${GERAL_TOTALCALLS:-?}"
+if [ -n "$GERAL_UNCACHEABLE" ] && [ -n "$GERAL_TOTALCALLS" ] && [ "$GERAL_TOTALCALLS" -ge 500 ] && [ $((GERAL_UNCACHEABLE * 2)) -gt "$GERAL_TOTALCALLS" ]; then
+    echo "GERAL probe GAGAL: mayoritas panggilan compiler uncacheable, checkpoint ccache tidak efektif; berhenti dini, lihat alasan verbose ccache di atas"
+    python3 $SCRIPT_DIR/checkpoint.py save || true
+    exit 1
+fi
+echo "GERAL probe ccache lolos, lanjut compile penuh"
+GERAL_NOW=$(date +%s)
+GERAL_COMPILE_BUDGET=$((GERAL_BUILD_START + 20100 - GERAL_NOW))
+if [ "$GERAL_COMPILE_BUDGET" -lt 3600 ]; then GERAL_COMPILE_BUDGET=3600; fi
+echo "GERAL sisa anggaran compile ${GERAL_COMPILE_BUDGET}s"
 timeout -k 60 "$GERAL_COMPILE_BUDGET" autoninja -C out/Default chrome_public_apk chrome_public_bundle
 GERAL_RC=$?
-ccache -s || true
+ccache -s -v || true
 if [ "$GERAL_RC" -ne 0 ]; then
     echo "GERAL compile belum selesai (rc=$GERAL_RC), menyimpan checkpoint ccache"
     python3 $SCRIPT_DIR/checkpoint.py save || true
