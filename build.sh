@@ -72,8 +72,33 @@ GERAL_NOW=$(date +%s)
 GERAL_COMPILE_BUDGET=$((GERAL_BUILD_START + 20100 - GERAL_NOW))
 if [ "$GERAL_COMPILE_BUDGET" -lt 3600 ]; then GERAL_COMPILE_BUDGET=3600; fi
 echo "GERAL sisa anggaran compile ${GERAL_COMPILE_BUDGET}s"
-timeout -k 60 "$GERAL_COMPILE_BUDGET" autoninja -C out/Default chrome_public_apk chrome_public_bundle
-GERAL_RC=$?
+# Run #11 gagal di [54993/62240] setelah 1j0m: bookmark_import_export_helper.o
+# fatal error header generated bookmark_html_parser.mojom-forward.h tidak
+# ditemukan. ccache hit 99,95% membuat CXX melaju jauh lebih cepat daripada
+# run compile sungguhan, sehingga balapan dependensi generated-header yang
+# tidak langsung di graph GN muncul. Perbaikan: generate target mojom itu
+# dulu sebelum compile penuh, lalu autoninja diulang maks 3x bila gagal
+# non-timeout (file generated lain yang balapan sudah ada di percobaan
+# berikut), tetap di dalam anggaran checkpoint yang sama.
+timeout -k 30 900 autoninja -C out/Default components/user_data_importer/mojom || echo "GERAL prebuild mojom user_data_importer gagal, lanjut compile penuh (retry loop menampung)"
+GERAL_RC=1
+for GERAL_ATTEMPT in 1 2 3; do
+    GERAL_NOW=$(date +%s)
+    GERAL_COMPILE_BUDGET=$((GERAL_BUILD_START + 20100 - GERAL_NOW))
+    if [ "$GERAL_COMPILE_BUDGET" -lt 600 ]; then
+        echo "GERAL anggaran compile habis sebelum percobaan $GERAL_ATTEMPT"
+        break
+    fi
+    echo "GERAL compile percobaan $GERAL_ATTEMPT anggaran ${GERAL_COMPILE_BUDGET}s"
+    timeout -k 60 "$GERAL_COMPILE_BUDGET" autoninja -C out/Default chrome_public_apk chrome_public_bundle
+    GERAL_RC=$?
+    if [ "$GERAL_RC" -eq 0 ]; then break; fi
+    if [ "$GERAL_RC" -eq 124 ] || [ "$GERAL_RC" -eq 137 ]; then
+        echo "GERAL compile kena batas anggaran (rc=$GERAL_RC), tidak diulang"
+        break
+    fi
+    echo "GERAL compile percobaan $GERAL_ATTEMPT gagal rc=$GERAL_RC, mengulang autoninja"
+done
 ccache -s -v || true
 if [ "$GERAL_RC" -ne 0 ]; then
     echo "GERAL compile belum selesai (rc=$GERAL_RC), menyimpan checkpoint ccache"
