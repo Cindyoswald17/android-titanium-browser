@@ -80,7 +80,22 @@ echo "GERAL sisa anggaran compile ${GERAL_COMPILE_BUDGET}s"
 # dulu sebelum compile penuh, lalu autoninja diulang maks 3x bila gagal
 # non-timeout (file generated lain yang balapan sudah ada di percobaan
 # berikut), tetap di dalam anggaran checkpoint yang sama.
-timeout -k 30 900 autoninja -C out/Default components/user_data_importer/mojom || echo "GERAL prebuild mojom user_data_importer gagal, lanjut compile penuh (retry loop menampung)"
+# Run #12: prebuild target mojom utuh menarik 30.532 action dan kena
+# timeout 900s di [26818/30532] sebelum header ter-generate; 3x retry
+# compile penuh gagal identik header yang sama tidak ditemukan (header
+# memang tidak pernah ter-generate di graph compile utama). Bangun file
+# header generated-nya langsung sebagai target ninja (subgraph minimal),
+# lalu verifikasi file-nya benar-benar ada sebelum compile penuh.
+GERAL_MOJOM_HDR=gen/components/user_data_importer/mojom/bookmark_html_parser.mojom-forward.h
+timeout -k 30 1800 autoninja -C out/Default "$GERAL_MOJOM_HDR" || echo "GERAL prebuild header mojom gagal rc=$?"
+if [ -f "out/Default/$GERAL_MOJOM_HDR" ]; then
+    echo "GERAL header mojom ada: out/Default/$GERAL_MOJOM_HDR"
+else
+    echo "GERAL header mojom MASIH tidak ada sesudah prebuild; diagnostik target ninja:"
+    (cd out/Default && ../../third_party/ninja/ninja -t targets all 2>/dev/null | grep -i bookmark_html_parser | head -20) || true
+    grep -m 5 -n bookmark_html_parser out/Default/build.ninja || echo "GERAL bookmark_html_parser tidak ada di build.ninja"
+    find out/Default/gen/components/user_data_importer -name '*.h' 2>/dev/null | head -20 || true
+fi
 GERAL_RC=1
 for GERAL_ATTEMPT in 1 2 3; do
     GERAL_NOW=$(date +%s)
