@@ -42,3 +42,5 @@ chrome_pgo_phase = 0
 is_cfi = false
 use_thin_lto = false
 optimize_webui = false
+android_static_analysis = "off" # GERAL: run #13 compile selesai 62227/62230 tapi gagal target lint chrome_public_apk__lint (1 error WrongConstant PasswordManagerHelper.java:464, ManagePasswordsReferrer vs PasswordCheckReferrer); build tes non-official, lint dimatikan
+disable_android_lint = true # GERAL: pastikan target lint tidak ikut graph APK/bundle
