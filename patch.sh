@@ -12,8 +12,13 @@ cp -r $SCRIPT_DIR/extensions/dist titanium/
 cp $SCRIPT_DIR/extensions/stage_bundled_extensions.inc titanium/dist/
 sed -i 's|"//chrome/android/webapk/libs/runtime_library:runtime_library_assets",|&"//titanium/dist:extension_assets",|' chrome/android/BUILD.gn
 sed -i 's|if (!base::PathService::Get(base::DIR_MODULE, \&cur)) {|if (!base::PathService::Get(chrome::DIR_USER_DATA, \&cur)) {|' chrome/common/chrome_paths.cc
-sed -i 's|#include "extensions/buildflags/buildflags.h"|&\n#include "titanium/dist/stage_bundled_extensions.inc"|' chrome/browser/extensions/external_pref_loader.cc
-sed -i 's|ReadStandaloneExtensionPrefFiles(prefs);|&StageBundledExtensions(base_path_id_, base_path_, prefs);|' chrome/browser/extensions/external_pref_loader.cc
+# GERAL-ISOLASI 28 Des 2026: APK pertama mentok di logo di Vivo Y18
+# (Titanium ori jalan, langkah clear-data/hemat-daya gagal). Matikan
+# staging bundled extension saat startup untuk mengisolasi dugaan
+# deadlock ekstensi bawaan; aset crx tetap ikut bundle, ekstensi bisa
+# dipasang manual sesudah browser terbukti membuka.
+# sed -i 's|#include "extensions/buildflags/buildflags.h"|&\n#include "titanium/dist/stage_bundled_extensions.inc"|' chrome/browser/extensions/external_pref_loader.cc
+# sed -i 's|ReadStandaloneExtensionPrefFiles(prefs);|&StageBundledExtensions(base_path_id_, base_path_, prefs);|' chrome/browser/extensions/external_pref_loader.cc
 sed -i 's|if (extension.location() == mojom::ManifestLocation::kCommandLine) {|if (extension.location() == mojom::ManifestLocation::kExternalPref) return false;\n&|' chrome/browser/extensions/extension_safety_check_utils.cc
 
 sed -i '/android_apk_or_module_srcjar_deps_common/{n;s|if (!_omit_dex) {|if (_is_base_module \&\& !_omit_dex) {|}' build/config/android/rules.gni
@@ -49,6 +54,11 @@ feature_overrides.EnableFeature(download::features::kEnableDownloadSaveAsContext
 d}
 /#include "components\/autofill\/core\/common\/autofill_features.h"/a#include "components/download/public/common/download_features.h"' chrome/browser/chrome_browser_field_trials.cc
 sed -i '/{"load-all-tabs-at-startup",/,/},/d' chrome/browser/about_flags.cc
+# GERAL-ISOLASI 28 Des 2026: matikan Vulkan (GPU Mali Unisoc Vivo Y18)
+# untuk mengisolasi dugaan hang inisialisasi GPU saat splash. Switch
+# ditambahkan di RegisterFeatureOverrides (base/command_line.h sudah
+# ter-include di file ini) sebelum proses GPU diluncurkan.
+sed -i 's|feature_overrides.EnableFeature(chrome::android::kSubmenusInAppMenu);|base::CommandLine::ForCurrentProcess()->AppendSwitch("disable-vulkan");\n&|' chrome/browser/chrome_browser_field_trials.cc
 
 # accessibility
 sed -i 's|ChromeAccessibilityUtil.get().isAccessibilityEnabled()|org.chromium.ui.accessibility.AccessibilityState.isComplexUserInteractionServiceEnabled() \|\| org.chromium.ui.accessibility.AccessibilityState.isTouchExplorationEnabled()|' chrome/android/java/src/org/chromium/chrome/browser/tab/TabStateBrowserControlsVisibilityDelegate.java
