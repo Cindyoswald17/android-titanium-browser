@@ -25,7 +25,7 @@ mkdir -p out/tmp out/release
 # Compile dibatasi sendiri supaya checkpoint sempat tersimpan sebelum
 # batas 6 jam; run berikutnya memulihkan cache dan melanjutkan.
 # Jalankan workflow berulang (runner ubuntu-latest) sampai APK terbit.
-export CCACHE_DIR=$HOME/.ccache-geral
+export CCACHE_DIR=$HOME/.ccache-geral2 # GERAL clean rebuild: cache segar, jangan warisi objek lintas-argumen
 export CCACHE_MAXSIZE=10G
 export CCACHE_COMPILERCHECK=content
 export CCACHE_NOHASHDIR=true # run #5 gagal: CCACHE_HASHDIR=false ditolak ccache (boolean tidak valid)

@@ -24,8 +24,8 @@ import urllib.request
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "Cindyoswald17/android-titanium-browser")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CCACHE_DIR = os.environ.get("CCACHE_DIR", os.path.expanduser("~/.ccache-geral"))
-TAGS = ["geral-ccache-a", "geral-ccache-b"]
+CCACHE_DIR = os.environ.get("CCACHE_DIR", os.path.expanduser("~/.ccache-geral2"))
+TAGS = ["geral-ccache2-a", "geral-ccache2-b"] # GERAL clean rebuild 28 Des 2026: namespace baru, checkpoint lama (lintas perubahan argumen) tidak dipulihkan
 CHUNK = 1900 * 1024 * 1024  # batas aset Release 2 GiB
 
 
