@@ -221,3 +221,27 @@ mkdir -p titanium/dist
 [ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
 [ -f titanium/dist/bundled.json ] || echo '{}' > titanium/dist/bundled.json
 [ -f titanium/dist/stage_bundled_extensions.inc ] || cp $SCRIPT_DIR/extensions/stage_bundled_extensions.inc titanium/dist/
+
+# GERAL-FIX 29 Des 2026: crash startup PreferenceKeyRegistries NPE.
+# Logcat Vivo Y18 (bugreport 29 Des 20:25 WIB): FATAL EXCEPTION
+# ChromeTabbedActivity -> AsyncInitializationActivity.onCreate ->
+# ProcessInitializationHandler.initializePreNativeLibraryLoad ->
+# KnownPreferenceKeyRegistries.initializeKnownRegistries:
+# NullPointerException bac.a() on null (registry null di set terpakai,
+# kemungkinan dari patch Vanadium/Titanium SharedPreferencesManager
+# untuk key close_tabs_on_exit/open_links_in_incognito). Validasi ini
+# hanya jalan bila BuildConfig.ENABLE_ASSERTS, yang default-nya
+# dcheck_always_on || !is_official_build; build official Titanium
+# mematikannya, build non-official Geral menyalakannya. args.gn sudah
+# enable_java_asserts=false; blok ini lapis kedua yang terarah:
+# kedua method validasi jadi no-op persis perilaku build official.
+# Null-check saja TIDAK cukup: sesudahnya assert false:message tetap
+# melempar AssertionError selama asserts menyala.
+GERAL_KPR=base/android/java/src/org/chromium/base/shared_preferences/KnownPreferenceKeyRegistries.java
+sed -i -E 's|(public static void onRegistryUsed\([^)]*\) \{)|\1 if (true) return; // GERAL-FIX|' "$GERAL_KPR"
+sed -i -E 's|(public static void initializeKnownRegistries\([^)]*\) \{)|\1 if (true) return; // GERAL-FIX|' "$GERAL_KPR"
+if [ "$(grep -c 'GERAL-FIX' "$GERAL_KPR" 2>/dev/null)" -lt 2 ]; then
+  echo "GERAL-FIX GAGAL: pola KnownPreferenceKeyRegistries tidak ditemukan, berhenti sebelum compile agar tidak menghasilkan APK crash lagi"
+  exit 1
+fi
+echo "GERAL-FIX PreferenceKeyRegistries validation dimatikan (no-op, sama build official)"

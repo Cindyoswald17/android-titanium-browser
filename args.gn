@@ -23,6 +23,7 @@ cc_wrapper = "ccache"
 use_login_database_as_backend = true
 build_contextual_search = false
 dcheck_always_on = false
+enable_java_asserts = false # GERAL-FIX 29 Des 2026: default enable_java_asserts = dcheck_always_on || !is_official_build, jadi build non-official Geral menyalakan Java asserts yang di build official Titanium mati. Assert validasi PreferenceKeyRegistries crash startup di Vivo Y18 (NPE bac.a() on null, logcat 29 Des 2026). Matikan agar perilaku sama build official.
 enable_iterator_debugging = false
 exclude_unwind_tables = false # GERAL clean rebuild: kembalikan default upstream (unwind tables utk stack trace/exception), biaya kecil
 icu_use_data_file = true
