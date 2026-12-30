@@ -129,3 +129,20 @@ chrome://extensions (salin ID, buka
 chrome-extension://ID/popup.html), isi kode pairing dari
 Muse, Pair & nyalakan, saklar baca/interaksi sesuai
 kebutuhan. Belum terbukti sampai APK baru dites Vivo Y18.
+
+Update crash 31 Des 2026 01:41 WIB (bugreport Geral):
+run #21 suffix 1798644837 crash-loop 7x 01:39:09-01:40:56,
+SIGABRT tabs_event_router.cc:430 Check failed: contents
+(OnTabAdded, tab restore lazy WebContents null). Bukan
+Java asserts lama, bukan LMK/ANR. Patch Material You
+f7168d2 tidak menyembuhkannya; patch.sh kini menambah
+guard null di handler TabsEventRouter (log build harus
+memuat GERAL-CRASH tabs_event_router guard null total
+>=1, idealnya 5-6; 0 berarti pola berubah, jangan
+install). Tes build berikutnya: Run workflow, uninstall
+lama, install suffix terbaru, buka browser berulang +
+restore tab lama + ketuk ikon OKX; tidak boleh balik
+home sendiri. Workaround sebelum build baru: clear
+storage / uninstall-reinstall menghapus sesi tab pemicu,
+tetapi ekstensi dan wallet extension ikut hilang, jadi
+hanya bila Geral setuju. Belum terbukti sampai dites.

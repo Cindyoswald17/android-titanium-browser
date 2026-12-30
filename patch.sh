@@ -575,3 +575,52 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
             p.write_text(t)
 print("GERAL-UI hex baseline gm3 diperluas total:", total)
 GERAL_PY
+
+# ============================================================
+# GERAL-CRASH 31 Des 2026: bugreport Geral 01:41 WIB, run #21
+# suffix 1798644837 crash-loop 7x 01:39:09-01:40:56 WIB.
+# Tombstone: SIGABRT main thread, abort
+# tabs_event_router.cc:430 Check failed: contents.
+# Itu OnTabAdded: tab->GetContents() null untuk tab Android
+# yang WebContents-nya belum terwujud (restore lazy/frozen
+# sesudah proses dibunuh), lalu CHECK upstream abort.
+# Bukan Java asserts PreferenceKeyRegistries lama, bukan LMK
+# (lmkd tidak membunuh proses browser foreground), bukan
+# ANR. Patch f7168d2 (Material You) tidak menyentuh jalur
+# ini, jadi build-nya saja tidak menyembuhkan crash.
+# Obat: guard null menggantikan CHECK di semua handler
+# tab router; tab tanpa contents dilewati tracking-nya
+# (tabs.query tetap jalan lewat TabList), bukan abort.
+# ============================================================
+python3 - <<'GERAL_PY'
+import pathlib, re
+p = pathlib.Path("chrome/browser/extensions/api/tabs/tabs_event_router.cc")
+t = p.read_text(errors="ignore")
+total = 0
+# Segment per fungsi agar continue hanya di loop UpdateTabIndices.
+parts = re.split(r"(?=void TabsEventRouter::)", t)
+for i, seg in enumerate(parts):
+    if seg.startswith("void TabsEventRouter::UpdateTabIndices"):
+        seg, n = re.subn(r"CHECK\(web_contents\);",
+                         "if (!web_contents) continue; // GERAL-CRASH tab lazy", seg)
+    elif seg.startswith("void TabsEventRouter::"):
+        seg, n1 = re.subn(r"CHECK\(contents\);",
+                          "if (!contents) return; // GERAL-CRASH tab lazy", seg)
+        seg, n2 = re.subn(r"CHECK\(tab_contents\);",
+                          "if (!tab_contents) return; // GERAL-CRASH tab lazy", seg)
+        seg, n3 = re.subn(r"CHECK\(web_contents\);",
+                          "if (!web_contents) return; // GERAL-CRASH tab lazy", seg)
+        seg, n4 = re.subn(r"CHECK\(tab\);",
+                          "if (!tab) return; // GERAL-CRASH tab lazy", seg)
+        n = n1 + n2 + n3 + n4
+        if seg.startswith("void TabsEventRouter::FaviconUrlUpdated"):
+            seg, n5 = re.subn(r"(void TabsEventRouter::FaviconUrlUpdated\([^)]*\) \{)",
+                              r"\1 if (!contents) return; // GERAL-CRASH", seg)
+            n += n5
+    else:
+        n = 0
+    parts[i] = seg
+    total += n
+p.write_text("".join(parts))
+print("GERAL-CRASH tabs_event_router guard null total:", total)
+GERAL_PY
