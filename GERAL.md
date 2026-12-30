@@ -69,3 +69,39 @@ pasang/pin OKX, ketuk ikon OKX (popup harus tampil), connect di
 situs dApp (popup persetujuan harus tampil). Titanium ori jangan
 dihapus. Log build harus memuat baris GERAL-UI dan GERAL-FIX jalur
 popup terverifikasi; bila GERAL-FIX GAGAL, jangan install, laporkan.
+
+Update 30 Des 2026 malam (tes Geral run #20 suffix 1798616675,
+6 masalah): (1) UI tidak berubah karena HP mode terang, patch
+warna hanya surface gelap; sekarang default tema DARK
+(NightModeUtils.getThemeSetting), warna Contoh 2 diperluas,
+hint pencarian persis "Cari atau ketik alamat". Panel Harga
+Kripto/Quest, shortcut Airdrop/Wallet/Tools/X/YouTube, logo
+robot di NTP, dan bilah kaca Beranda/Airdrop/Tools/Tab/Menu
+mockup BELUM masuk (butuh patch NTP Java dalam, sesudah popup
+terbukti). (2) Popup OKX tetap tidak tampil; Vulkan dipulihkan
+tidak menyembuhkan dan popup memang tidak terpicu di Titanium
+ori sejak 24 Des. Build ini: ukuran WebContents popup tidak
+lagi bisa 0 (display metrics) + log GERAL-POPUP untuk
+logcat/bugreport; belum terbukti sampai dites, workaround
+buka home.html OKX sebagai tab tetap berlaku. (3) Konektor
+Muse tidak ada karena extensions/dist tidak pernah ada dan
+bundled.json kosong; sekarang Nerds Bridge di-pack CRX3 saat
+build dan dibundel bawaan (ID berubah tiap build), pairing
+relay tetap di popup ekstensi oleh Geral. (4) Pencarian
+default kembali Google (duckduckgo.id -> google.id di
+prepopulate fallback), DuckDuckGo tetap bisa dipilih manual.
+(5) Performa: kLoadAllTabsAtStartup dicabut; Chromium 410MB
+di Helio G85 tetap lebih berat dari browser bawaan,
+is_official_build tetap false. (6) CAPTCHA tidak muncul:
+default block cookie pihak ketiga Vanadium dikembalikan ke
+Chromium (diizinkan) agar challenge Cloudflare/Turnstile/
+hCaptcha bisa render; bukan bypass, tetap dijawab Geral.
+Tes: Run workflow ubuntu-latest, uninstall lama, install
+suffix terbaru, cek UI ungu gelap + judul Jakarta Society
+Browser, cari langsung dari omnibox (harus Google), Nerds
+Bridge ada di chrome://extensions, buka situs Cloudflare
+(challenge harus tampil), ketuk ikon OKX (popup; bila tetap
+diam, kirim bugreport sesudah ketuk ikon, cari GERAL-POPUP).
+Log build harus memuat GERAL-UI default tema gelap total >=1,
+GERAL-SEARCH >=1, GERAL-BRIDGE dibundel, GERAL-CAPTCHA >=1;
+angka 0 berarti pola upstream berubah, laporkan.

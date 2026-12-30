@@ -6,11 +6,13 @@
   "locale_default": "id-ID",
   "desktop_extensions": true,
   "theme": {
-    "bg": "#0B0F1A",
-    "surface": "#151B2E",
-    "surface2": "#212B47",
-    "accent": "#7C5CFF",
-    "teal": "#2DD4BF",
+    "bg": "#12081F",
+    "surface": "#1B1030",
+    "surface2": "#2A1B47",
+    "accent": "#6D28D9",
+    "magenta": "#A21CAF",
+    "cyan": "#06B6D4",
+    "violet_light": "#C084FC",
     "text": "#F4F6FF",
     "muted": "#A7B0C6",
     "divider": "#3A4566"
@@ -24,6 +26,7 @@
     "args.gn: package -> com.geral.browser",
     "extensions/nerds-bridge-src: Nerds Bridge",
     "fastlane title -> Geral Browser",
-    "30 Des 2026: nama Jakarta Society Browser, tema ungu dominan, dynamic color mati, staging+Vulkan paritas upstream (fix popup OKX)"
+    "30 Des 2026: nama Jakarta Society Browser, tema ungu dominan, dynamic color mati, staging+Vulkan paritas upstream (fix popup OKX)",
+    "30 Des 2026 malam: default tema gelap, search Google, Nerds Bridge dibundel CRX3, cookie pihak ketiga diizinkan (CAPTCHA), LoadAllTabsAtStartup dicabut, log GERAL-POPUP"
   ]
 }

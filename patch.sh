@@ -143,7 +143,7 @@ sed -i 's|new ViewRectProvider(anchorView)|& { @Override public boolean onPreDra
 sed -i 's|#include "base/android/jni_string.h"|&\n#include "ui/base/device_form_factor.h"|' chrome/browser/ui/android/extensions/extension_action_popup_contents.cc
 sed -i 's|render_frame_host->GetView()->EnableAutoResize(kMinSize, kMaxSize);|if (ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_PHONE) return;\n&|' chrome/browser/ui/android/extensions/extension_action_popup_contents.cc
 sed -i '/^void ExtensionActionPopupContents::OnLoaded() {$/,/^}$/ s|^}$|if (ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_PHONE) Java_ExtensionActionPopupContents_resizeDueToAutoResize(AttachCurrentThread(), java_object_, 100000, 100000);\n}|' chrome/browser/ui/android/extensions/extension_action_popup_contents.cc
-sed -i 's|mPopupWindowAndroid =$|{ View decor = activity.getWindow().getDecorView(); webContents.setSize(decor.getWidth(), decor.getHeight()); }\n&|' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionPopup.java
+sed -i 's|mPopupWindowAndroid =$|{ View decor = activity.getWindow().getDecorView(); android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics(); webContents.setSize(Math.max(decor.getWidth(), dm.widthPixels), Math.max(decor.getHeight(), dm.heightPixels)); android.util.Log.i("GERAL-POPUP", "popup webcontents size set"); }\n&|' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionPopup.java # GERAL 30 Des: decor bisa 0 saat konstruksi -> popup tak terlihat; pakai display metrics + log diagnostik
 
 # ext: pin
 sed -i '/Pref.PIN_EXTENSIONS_MENU_BUTTON, this::updateMenuButtonPinState);$/a\if (!mPrefService.getBoolean(Pref.PIN_EXTENSIONS_MENU_BUTTON)) { mContainer.findViewById(R.id.extensions_menu_button).setVisibility(View.GONE); }' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionsToolbarCoordinatorImpl.java
@@ -263,8 +263,8 @@ python3 - <<'GERAL_PY'
 import pathlib, re
 targets = {
     "new_tab_page_title": "Jakarta Society Browser",
-    "search_box_hint": "Jakarta Society Browser - cari atau ketik alamat",
-    "ntp_search_box_hint": "Jakarta Society Browser - cari atau ketik alamat",
+    "search_box_hint": "Cari atau ketik alamat",
+    "ntp_search_box_hint": "Cari atau ketik alamat",
 }
 total = 0
 for root in ["chrome/android/java", "components/browser_ui"]:
@@ -326,3 +326,186 @@ if [ "$GERAL_POPUP_OK" -ne 1 ]; then
   exit 1
 fi
 echo "GERAL-FIX jalur popup ekstensi terverifikasi: anchor fallback + toolbar container + staging aktif + Vulkan upstream"
+
+# ============================================================
+# GERAL-FIX 30 Des 2026 malam: hasil tes Geral build run #20
+# (suffix 1798616675) di Vivo Y18, 6 masalah:
+# 1 UI tidak berubah (NTP lavender terang, bukan ungu gelap
+#   Contoh 2) 2 popup ekstensi OKX tetap tidak tampil
+# 3 konektor Muse via relay tidak ada 4 pencarian DuckDuckGo,
+#   tidak bisa browsing langsung 5 browsing agak berat
+# 6 CAPTCHA tidak muncul.
+# Diagnosis UI: patch warna sebelumnya hanya mengganti surface
+# GELAP (#202124 dkk di values-night) dan aksen; HP Geral mode
+# terang, jadi NTP memakai baseline terang + aksen violet muda
+# = lavender. Obatnya bukan mengganti warna terang (kontras
+# teks rusak), melainkan default tema GELAP + warna diperluas.
+# ============================================================
+python3 - <<'GERAL_PY'
+import pathlib, re
+
+# 1a. Default tema gelap: NightModeUtils.getThemeSetting()
+# membaca ChromePreferenceKeys.UI_THEME_SETTING dengan default
+# ThemeType.SYSTEM_DEFAULT. Instalasi bersih (uninstall wajib
+# karena signature berganti) belum punya pref, jadi default
+# ini yang menentukan tampilan pertama: paksa DARK.
+total = 0
+for p in pathlib.Path("chrome/browser/ui/android/night_mode").rglob("NightModeUtils.java"):
+    t = p.read_text(errors="ignore"); orig = t
+    t, n = re.subn(r"(getThemeSetting\(\)[^}]*?)ThemeType\.SYSTEM_DEFAULT",
+                   r"\1ThemeType.DARK", t, flags=re.S)
+    if t != orig:
+        p.write_text(t); total += n
+    print("GERAL-UI default tema gelap:", n, "di", p)
+print("GERAL-UI default tema gelap total:", total)
+
+# 1b. Dynamic color: perluas pencarian file feature list.
+total = 0
+for p in [pathlib.Path("chrome/browser/flags/android/chrome_feature_list.cc"),
+          pathlib.Path("ui/android/ui_feature_list.cc"),
+          pathlib.Path("components/browser_ui/styles/android/browser_ui_style_features.cc")]:
+    if not p.exists():
+        continue
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r"(kDynamicColor\w*\b[^;]*?)FEATURE_ENABLED_BY_DEFAULT",
+                    r"\1FEATURE_DISABLED_BY_DEFAULT", t)
+    if n:
+        p.write_text(t2)
+    total += n
+    print("GERAL-UI dynamic color dimatikan:", n, "di", p)
+print("GERAL-UI dynamic color total (perluasan):", total)
+
+# 4. Mesin pencari default Google: Vanadium/Titanium mengganti
+# fallback prepopulated ke duckduckgo.id di
+# GetPrepopulatedFallbackSearch (upstream google.id). Kembalikan
+# google.id agar omnibox langsung mencari ke Google; DuckDuckGo
+# tetap tersedia di daftar pilihan Settings > Search engine.
+p = pathlib.Path("components/search_engines/template_url_prepopulate_data.cc")
+if p.exists():
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r"\bduckduckgo\.id\b", "google.id", t)
+    if n:
+        p.write_text(t2)
+    print("GERAL-SEARCH default Google (duckduckgo.id -> google.id):", n)
+else:
+    print("GERAL-SEARCH file prepopulate tidak ada")
+
+# 6. CAPTCHA tidak muncul: Vanadium memblokir cookie pihak
+# ketiga secara default; challenge Cloudflare/Turnstile/
+# hCaptcha butuh cookie pihak ketiga + storage iframe
+# challenge, jadi widget kosong/spinner. Kembalikan default
+# Chromium (izinkan) untuk pref block_third_party_cookies.
+# Bukan bypass CAPTCHA: challenge tetap harus dijawab Geral.
+total = 0
+for root in ["chrome/browser/prefs", "components/content_settings/core/browser",
+             "chrome/browser/content_settings"]:
+    for p in pathlib.Path(root).rglob("*.cc"):
+        t = p.read_text(errors="ignore")
+        if "block_third_party_cookies" not in t:
+            continue
+        t2, n = re.subn(r"(block_third_party_cookies\"?\s*,\s*)true\b", r"\1false", t)
+        t2, n2 = re.subn(r"(kBlockThirdPartyCookies[^;]*?,\s*)true(\s*\))", r"\1false\2", t2)
+        if t2 != t:
+            p.write_text(t2); total += n + n2
+            print("GERAL-CAPTCHA cookie pihak ketiga diizinkan:", n + n2, "di", p)
+print("GERAL-CAPTCHA total:", total)
+
+# 5. Performa: cabut EnableFeature kLoadAllTabsAtStartup yang
+# ditambahkan blok feature_overrides di atas (memuat semua tab
+# saat start = berat di Helio G85/RAM kecil).
+p = pathlib.Path("chrome/browser/chrome_browser_field_trials.cc")
+if p.exists():
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r".*kLoadAllTabsAtStartup.*\n", "", t)
+    if n:
+        p.write_text(t2)
+    print("GERAL-PERF LoadAllTabsAtStartup dicabut:", n)
+GERAL_PY
+
+# 1c. Warna diperluas: akar res lebih luas + abu gelap baseline
+# tambahan, tetap hanya mengganti hex persis (fail-soft).
+for f in $(grep -rl '#1A73E8\|#4285F4\|#8AB4F8\|#A8C7FA\|#202124\|#292A2D\|#303134\|#131314\|#1E1F20' chrome/browser/ui/android/*/java/res*/values* ui/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* chrome/android/java/res*/values* 2>/dev/null); do
+  sed -i 's/#1A73E8/#6D28D9/g; s/#4285F4/#A21CAF/g; s/#8AB4F8/#06B6D4/g; s/#A8C7FA/#C084FC/g; s/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g; s/#131314/#12081F/g; s/#1E1F20/#1B1030/g' "$f" || true
+done
+echo "GERAL-UI warna ungu Contoh 2 diperluas ke res ui/browser_ui/toolbar"
+
+# 2. Popup ekstensi: log diagnostik di jalur tampil popup.
+# Catatan jujur: popup OKX sudah tidak terpicu di Titanium ori
+# sejak 24 Des (komentar Nerds Bridge), dan Vulkan dipulihkan
+# di run #20 tidak menyembuhkan, jadi ini bukan regresi fork.
+# Perbaikan build ini: ukuran WebContents tidak lagi bisa 0
+# (display metrics, di blok ext: fullscreen di atas) + log
+# GERAL-POPUP agar logcat/bugreport berikutnya menunjukkan
+# apakah showPopupOnAnchor terpanggil dan anchor-nya apa.
+sed -i 's|private void showPopupOnAnchor() {|& android.util.Log.i("GERAL-POPUP", "showPopupOnAnchor called");|' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java
+echo "GERAL-POPUP log diagnostik: $(grep -c 'GERAL-POPUP' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionPopup.java 2>/dev/null | awk -F: '{s+=$2} END {print s+0}') titik"
+
+# 3. Konektor Muse via relay: Nerds Bridge dibundel bawaan.
+# Akar masalah: extensions/dist tidak pernah ada di repo,
+# bundled.json hasil fallback {} kosong, jadi tidak ada
+# ekstensi bawaan sama sekali. Sekarang patch.sh mem-pack
+# extensions/nerds-bridge-src jadi CRX3 (kunci RSA dibuat saat
+# build, ID ekstensi berubah tiap build; instalasi memang
+# selalu bersih karena signature APK berganti), menulis entri
+# external_crx ke titanium/dist/bundled.json dan mendaftarkan
+# asetnya di BUILD.gn persis pola extensions/bundle.py
+# upstream. StageBundledExtensions memasangnya saat pertama
+# jalan; pairing relay tetap tindakan Geral di popup ekstensi.
+mkdir -p titanium/dist
+[ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
+[ -f titanium/dist/bundled.json ] || echo '{}' > titanium/dist/bundled.json
+python3 - "$SCRIPT_DIR/extensions/nerds-bridge-src" titanium/dist <<'GERAL_PY'
+import hashlib, io, json, os, struct, subprocess, sys, tempfile, zipfile
+src, dist = sys.argv[1], sys.argv[2]
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(src):
+        dirs.sort()
+        for fn in sorted(files):
+            full = os.path.join(root, fn)
+            z.write(full, os.path.relpath(full, src))
+zip_bytes = buf.getvalue()
+version = json.loads(zipfile.ZipFile(io.BytesIO(zip_bytes)).read("manifest.json"))["version"]
+with tempfile.TemporaryDirectory() as td:
+    key = os.path.join(td, "key.pem")
+    subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, capture_output=True)
+    pub = subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-outform", "DER"],
+                         check=True, capture_output=True).stdout
+    crx_id = hashlib.sha256(pub).digest()[:16]
+    def field(num, data):
+        out = b""; tag = (num << 3) | 2
+        while True:
+            b = tag & 0x7F; tag >>= 7
+            out += bytes([b | (0x80 if tag else 0)])
+            if not tag: break
+        n = len(data)
+        while True:
+            b = n & 0x7F; n >>= 7
+            out += bytes([b | (0x80 if n else 0)])
+            if not n: break
+        return out + data
+    signed = field(1, crx_id)
+    to_sign = b"CRX3 SignedData\x00" + struct.pack("<I", len(signed)) + signed + zip_bytes
+    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key],
+                         input=to_sign, check=True, capture_output=True).stdout
+    header = field(2, field(1, pub) + field(2, sig)) + field(10000, signed)
+    crx = b"Cr24" + struct.pack("<II", 3, len(header)) + header + zip_bytes
+ext_id = "".join(chr(97 + n) for b in crx_id for n in (b >> 4, b & 15))
+open(os.path.join(dist, "nerds-bridge.crx"), "wb").write(crx)
+idx_path = os.path.join(dist, "bundled.json")
+idx = json.load(open(idx_path)) if os.path.exists(idx_path) else {}
+idx = {k: v for k, v in idx.items() if v.get("external_crx") != "nerds-bridge.crx"}
+idx[ext_id] = {"external_crx": "nerds-bridge.crx", "external_version": version}
+open(idx_path, "w").write(json.dumps(idx, indent=2) + "\n")
+build_path = os.path.join(dist, "BUILD.gn")
+build = open(build_path).read()
+for line, entry in [("renaming_sources = [", "nerds-bridge.crx"),
+                    ("renaming_destinations = [", "extensions/nerds-bridge.crx")]:
+    head, rest = build.split(line, 1)
+    body, tail = rest.split("  ]", 1)
+    if f'"{entry}",' not in body:
+        body += f'    "{entry}",\n'
+    build = head + line + body + "  ]" + tail
+open(build_path, "w").write(build)
+print("GERAL-BRIDGE Nerds Bridge dibundel: id", ext_id, "versi", version, "byte", len(crx))
+GERAL_PY
