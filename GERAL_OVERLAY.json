@@ -1,5 +1,5 @@
 {
-  "product": "Geral Browser",
+  "product": "Jakarta Society Browser",
   "base": "Titanium Browser (GPL-2.0) on Vanadium/Chromium",
   "package": "com.geral.browser",
   "internal_name_kept": "Titanium (patch.sh paths)",
@@ -23,6 +23,7 @@
     "patch.sh: label Geral Browser + tema + dist guard",
     "args.gn: package -> com.geral.browser",
     "extensions/nerds-bridge-src: Nerds Bridge",
-    "fastlane title -> Geral Browser"
+    "fastlane title -> Geral Browser",
+    "30 Des 2026: nama Jakarta Society Browser, tema ungu dominan, dynamic color mati, staging+Vulkan paritas upstream (fix popup OKX)"
   ]
 }

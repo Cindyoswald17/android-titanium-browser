@@ -12,13 +12,16 @@ cp -r $SCRIPT_DIR/extensions/dist titanium/
 cp $SCRIPT_DIR/extensions/stage_bundled_extensions.inc titanium/dist/
 sed -i 's|"//chrome/android/webapk/libs/runtime_library:runtime_library_assets",|&"//titanium/dist:extension_assets",|' chrome/android/BUILD.gn
 sed -i 's|if (!base::PathService::Get(base::DIR_MODULE, \&cur)) {|if (!base::PathService::Get(chrome::DIR_USER_DATA, \&cur)) {|' chrome/common/chrome_paths.cc
-# GERAL-ISOLASI 28 Des 2026: APK pertama mentok di logo di Vivo Y18
-# (Titanium ori jalan, langkah clear-data/hemat-daya gagal). Matikan
-# staging bundled extension saat startup untuk mengisolasi dugaan
-# deadlock ekstensi bawaan; aset crx tetap ikut bundle, ekstensi bisa
-# dipasang manual sesudah browser terbukti membuka.
-# sed -i 's|#include "extensions/buildflags/buildflags.h"|&\n#include "titanium/dist/stage_bundled_extensions.inc"|' chrome/browser/extensions/external_pref_loader.cc
-# sed -i 's|ReadStandaloneExtensionPrefFiles(prefs);|&StageBundledExtensions(base_path_id_, base_path_, prefs);|' chrome/browser/extensions/external_pref_loader.cc
+# GERAL-FIX 30 Des 2026: staging bundled extension DINYALAKAN lagi
+# (paritas upstream Titanium). Isolasi 28 Des dimatikan untuk dugaan
+# deadlock splash, tetapi akar crash terbukti PreferenceKeyRegistries
+# asserts (logcat 29 Des), bukan ekstensi. Catatan jujur: bundled.json
+# di CI saat ini kosong {} sehingga staging ini no-op untuk ekstensi
+# bawaan; ekstensi manual seperti OKX tidak lewat jalur ini. Yang
+# dipulihkan adalah paritas kode upstream persis Titanium ori yang
+# popup ekstensinya jalan di Vivo Y18 yang sama.
+sed -i 's|#include "extensions/buildflags/buildflags.h"|&\n#include "titanium/dist/stage_bundled_extensions.inc"|' chrome/browser/extensions/external_pref_loader.cc
+sed -i 's|ReadStandaloneExtensionPrefFiles(prefs);|&StageBundledExtensions(base_path_id_, base_path_, prefs);|' chrome/browser/extensions/external_pref_loader.cc
 sed -i 's|if (extension.location() == mojom::ManifestLocation::kCommandLine) {|if (extension.location() == mojom::ManifestLocation::kExternalPref) return false;\n&|' chrome/browser/extensions/extension_safety_check_utils.cc
 
 sed -i '/android_apk_or_module_srcjar_deps_common/{n;s|if (!_omit_dex) {|if (_is_base_module \&\& !_omit_dex) {|}' build/config/android/rules.gni
@@ -54,11 +57,17 @@ feature_overrides.EnableFeature(download::features::kEnableDownloadSaveAsContext
 d}
 /#include "components\/autofill\/core\/common\/autofill_features.h"/a#include "components/download/public/common/download_features.h"' chrome/browser/chrome_browser_field_trials.cc
 sed -i '/{"load-all-tabs-at-startup",/,/},/d' chrome/browser/about_flags.cc
-# GERAL-ISOLASI 28 Des 2026: matikan Vulkan (GPU Mali Unisoc Vivo Y18)
-# untuk mengisolasi dugaan hang inisialisasi GPU saat splash. Switch
-# ditambahkan di RegisterFeatureOverrides (base/command_line.h sudah
-# ter-include di file ini) sebelum proses GPU diluncurkan.
-sed -i 's|feature_overrides.EnableFeature(chrome::android::kSubmenusInAppMenu);|base::CommandLine::ForCurrentProcess()->AppendSwitch("disable-vulkan");\n&|' chrome/browser/chrome_browser_field_trials.cc
+# GERAL-FIX 30 Des 2026: switch disable-vulkan DICABUT (paritas
+# upstream Titanium). Isolasi 28 Des untuk dugaan hang GPU splash;
+# akar crash terbukti PreferenceKeyRegistries asserts, bukan GPU.
+# Gejala 30 Des: OKX terpasang+tersemat+terdeteksi dApp, tetapi popup
+# wallet tidak pernah tampil (ketuk ikon diam, connect mentok spinner).
+# Popup ekstensi adalah WebContents di AnchoredPopupWindow fullscreen
+# (patch ext: fullscreen resize 100000x100000); surface popup adalah
+# satu-satunya jalur render yang berbeda dari browsing biasa yang
+# normal, dan disable-vulkan adalah satu-satunya perbedaan GPU dari
+# Titanium ori yang popup-nya jalan di perangkat sama. Hipotesis
+# terkuat yang bisa diuji satu build: pulihkan Vulkan upstream.
 
 # accessibility
 sed -i 's|ChromeAccessibilityUtil.get().isAccessibilityEnabled()|org.chromium.ui.accessibility.AccessibilityState.isComplexUserInteractionServiceEnabled() \|\| org.chromium.ui.accessibility.AccessibilityState.isTouchExplorationEnabled()|' chrome/android/java/src/org/chromium/chrome/browser/tab/TabStateBrowserControlsVisibilityDelegate.java
@@ -207,15 +216,64 @@ sed -i 's/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD) {/|| 
 
 export PATCHED=1
 
-# GERAL-OVERLAY label+tema
-# Label tampil Geral Browser (internal tetap Titanium)
-for f in $(grep -rl '>Titanium<' chrome/android/java/res* 2>/dev/null); do
-  sed -i 's/>Titanium</>Geral Browser</g' "$f" || true
+# GERAL-OVERLAY label+tema (30 Des 2026: nama final pilihan Geral
+# "Jakarta Society Browser", UI ungu dominan + tulisan nama di
+# halaman awal; package tetap com.geral.browser, internal Titanium)
+# Label tampil Jakarta Society Browser (internal tetap Titanium)
+for f in $(grep -rl '>Titanium<\|>Geral Browser<' chrome/android/java/res* 2>/dev/null); do
+  sed -i 's/>Titanium</>Jakarta Society Browser</g; s/>Geral Browser</>Jakarta Society Browser</g' "$f" || true
 done
-# Aksen tema Geral: ungu/teal mengganti biru Google
-for f in $(grep -rl '#1A73E8\|#4285F4' chrome/android/java/res* components/browser_ui/styles/android/java/res* 2>/dev/null | head -20); do
-  sed -i 's/#1A73E8/#7C5CFF/g; s/#4285F4/#2DD4BF/g' "$f" || true
+echo "GERAL-UI label Jakarta Society Browser: $(grep -rl 'Jakarta Society Browser' chrome/android/java/res* 2>/dev/null | wc -l) file res"
+# Aksen tema: ungu/teal mengganti biru Google di semua file values
+for f in $(grep -rl '#1A73E8\|#4285F4\|#8AB4F8\|#A8C7FA' chrome/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* 2>/dev/null); do
+  sed -i 's/#1A73E8/#7C5CFF/g; s/#4285F4/#2DD4BF/g; s/#8AB4F8/#B79CFF/g; s/#A8C7FA/#C4B5FD/g' "$f" || true
 done
+# Surface gelap navy-ungu mengganti abu gelap Google di file values
+for f in $(grep -rl '#202124\|#292A2D\|#303134' chrome/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* 2>/dev/null); do
+  sed -i 's/#202124/#0B0F1A/g; s/#292A2D/#151B2E/g; s/#303134/#212B47/g' "$f" || true
+done
+# Matikan dynamic color Material You (warna wallpaper cokelat di
+# Vivo Y18 menimpa tema ungu). Balik default feature-nya saja,
+# fail-soft: bila pola tidak ketemu build tetap jalan dan log
+# menunjukkan 0, bukan gagal compile karena simbol tidak ada.
+python3 - <<'GERAL_PY'
+import pathlib, re
+total = 0
+for p in [pathlib.Path("chrome/browser/flags/android/chrome_feature_list.cc")]:
+    if not p.exists():
+        print("GERAL-UI dynamic color: file tidak ada", p)
+        continue
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r"(kDynamicColor(?:Buttons)?Android\b[^;]*?)FEATURE_ENABLED_BY_DEFAULT",
+                    r"\1FEATURE_DISABLED_BY_DEFAULT", t)
+    if n:
+        p.write_text(t2)
+    total += n
+    print("GERAL-UI dynamic color dimatikan:", n, "feature di", p)
+print("GERAL-UI dynamic color total:", total)
+GERAL_PY
+# Tulisan nama di halaman awal: judul tab baru + hint kotak cari NTP.
+# Hanya string resource bernama persis, fail-soft dengan hitungan log.
+python3 - <<'GERAL_PY'
+import pathlib, re
+targets = {
+    "new_tab_page_title": "Jakarta Society Browser",
+    "search_box_hint": "Jakarta Society Browser - cari atau ketik alamat",
+    "ntp_search_box_hint": "Jakarta Society Browser - cari atau ketik alamat",
+}
+total = 0
+for root in ["chrome/android/java", "components/browser_ui"]:
+    for p in pathlib.Path(root).rglob("strings.xml"):
+        t = p.read_text(errors="ignore")
+        orig = t
+        for name, val in targets.items():
+            t, n = re.subn(r'(name="' + name + r'"[^>]*>)[^<]*(</string>)',
+                           r"\g<1>" + val + r"\g<2>", t)
+            total += n
+        if t != orig:
+            p.write_text(t)
+print("GERAL-UI string halaman awal Jakarta Society Browser:", total, "string diganti")
+GERAL_PY
 # Pastikan bundled extensions dist ada walau kosong
 mkdir -p titanium/dist
 [ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
@@ -245,3 +303,21 @@ if [ "$(grep -c 'GERAL-FIX' "$GERAL_KPR" 2>/dev/null)" -lt 2 ]; then
   exit 1
 fi
 echo "GERAL-FIX PreferenceKeyRegistries validation dimatikan (no-op, sama build official)"
+
+# GERAL-FIX 30 Des 2026: verifikasi fail-fast jalur popup ekstensi.
+# Sed upstream yang diam-diam tidak cocok menghasilkan APK yang
+# popup-nya tidak pernah tampil tanpa error apa pun (gejala OKX
+# 30 Des). Berhenti sebelum compile bila marker patch popup/staging
+# tidak ada, atau disable-vulkan masih tersisa.
+GERAL_POPUP_OK=1
+grep -q 'getContainerView' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListCoordinator.java || GERAL_POPUP_OK=0
+grep -q 'getContainerView()' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java || GERAL_POPUP_OK=0
+grep -q 'extensions_toolbar_container_stub' chrome/browser/ui/android/toolbar/java/res/layout/toolbar_phone.xml || GERAL_POPUP_OK=0
+grep -q 'StageBundledExtensions(base_path_id_, base_path_, prefs)' chrome/browser/extensions/external_pref_loader.cc || GERAL_POPUP_OK=0
+grep -q 'stage_bundled_extensions.inc' chrome/browser/extensions/external_pref_loader.cc || GERAL_POPUP_OK=0
+if grep -q 'disable-vulkan' chrome/browser/chrome_browser_field_trials.cc; then GERAL_POPUP_OK=0; fi
+if [ "$GERAL_POPUP_OK" -ne 1 ]; then
+  echo "GERAL-FIX GAGAL: marker popup ekstensi/staging tidak lengkap atau disable-vulkan masih ada, berhenti sebelum compile"
+  exit 1
+fi
+echo "GERAL-FIX jalur popup ekstensi terverifikasi: anchor fallback + toolbar container + staging aktif + Vulkan upstream"
