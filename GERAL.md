@@ -4,8 +4,9 @@ Fork pribadi Geral dari Titanium Browser (GPL-2.0, berbasis
 Vanadium/Chromium) untuk browser Chromium asli dengan ekstensi
 Chrome penuh (Rabby/OKX/VPN) di Android.
 
-Overlay Geral: label tampil "Geral Browser", package
-`com.geral.browser`, tint ikon ungu #7C5CFF, aksen tema ungu/teal,
+Overlay Geral: label tampil "Jakarta Society Browser", package
+`com.geral.browser`, tint ikon ungu #6D28D9, aksen tema
+violet/magenta/cyan,
 Nerds Bridge (konektor Muse) di `extensions/nerds-bridge-src`.
 Nama internal tetap Titanium agar path patch upstream utuh.
 Atribusi dan lisensi upstream utuh di LICENSE/README.
@@ -49,8 +50,14 @@ kecil, cache native geral-ccache2 tetap mayoritas hit):
 - Verifikasi fail-fast marker popup (anchor fallback, toolbar
   container, staging aktif, tanpa disable-vulkan) sebelum compile.
 - Label app + judul tab baru + hint kotak cari halaman awal:
-  "Jakarta Society Browser". Tema ungu dominan: aksen #7C5CFF,
-  surface navy-ungu, dynamic color Material You dimatikan.
+  "Jakarta Society Browser". Tema ungu dominan mengikuti mockup
+  Contoh 2 pilihan Geral 30 Des 2026 (gradasi violet-magenta
+  glassmorphism, aksen cyan) yang dibuat sedikit lebih gelap
+  sesuai permintaannya "Ini bagus warnanya bisa buat sedikit
+  gelap": aksen violet dalam #6D28D9, magenta gelap #A21CAF,
+  cyan #06B6D4, violet muda #C084FC, surface ungu sangat gelap
+  #12081F/#1B1030/#2A1B47, tint ikon #6D28D9, dynamic color
+  Material You dimatikan.
 - Bilah bawah Beranda/Airdrop/Tools/Tab/Menu mockup BELUM masuk:
   bottom bar Chromium hanya memindahkan omnibox dan berisiko
   mengganggu anchor popup; dikerjakan sesudah popup terbukti.

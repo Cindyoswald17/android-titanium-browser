@@ -2,7 +2,7 @@
 
 mkdir -p chrome/android/java/res_titanium_base
 cp $SCRIPT_DIR/res/drawable/themed_app_icon.xml chrome/android/java/res_titanium_base/drawable/themed_app_icon.xml
-for icon in $(find chrome/android/java/res_titanium_base -type f -name '*.png'); do convert $icon -fill '#7C5CFF' -tint 36 $icon && $SCRIPT_DIR/res/icon.sh $icon; done
+for icon in $(find chrome/android/java/res_titanium_base -type f -name '*.png'); do convert $icon -fill '#6D28D9' -tint 36 $icon && $SCRIPT_DIR/res/icon.sh $icon; done
 sed -i 's|<application |<application android:extractNativeLibs="false" |' chrome/android/java/AndroidManifest.xml
 sed -i 's|<data android:mimeType="message/rfc822"/>|<data android:mimeType="message/rfc822"/><data android:mimeType="application/pdf"/>|' chrome/android/java/AndroidManifest.xml
 sed -i '/com.google.ar.core.min_apk_version/d' third_party/arcore-android-sdk-client/AndroidManifest_basesplit.xml
@@ -224,13 +224,18 @@ for f in $(grep -rl '>Titanium<\|>Geral Browser<' chrome/android/java/res* 2>/de
   sed -i 's/>Titanium</>Jakarta Society Browser</g; s/>Geral Browser</>Jakarta Society Browser</g' "$f" || true
 done
 echo "GERAL-UI label Jakarta Society Browser: $(grep -rl 'Jakarta Society Browser' chrome/android/java/res* 2>/dev/null | wc -l) file res"
-# Aksen tema: ungu/teal mengganti biru Google di semua file values
+# Aksen tema: palet Contoh 2 pilihan Geral 30 Des 2026 (gradasi
+# violet-magenta, aksen cyan, glassmorphism) dibuat sedikit lebih
+# gelap sesuai permintaannya "Ini bagus warnanya bisa buat sedikit
+# gelap": violet dalam #6D28D9, magenta gelap #A21CAF, cyan
+# #06B6D4, violet muda #C084FC mengganti biru Google di values.
 for f in $(grep -rl '#1A73E8\|#4285F4\|#8AB4F8\|#A8C7FA' chrome/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* 2>/dev/null); do
-  sed -i 's/#1A73E8/#7C5CFF/g; s/#4285F4/#2DD4BF/g; s/#8AB4F8/#B79CFF/g; s/#A8C7FA/#C4B5FD/g' "$f" || true
+  sed -i 's/#1A73E8/#6D28D9/g; s/#4285F4/#A21CAF/g; s/#8AB4F8/#06B6D4/g; s/#A8C7FA/#C084FC/g' "$f" || true
 done
-# Surface gelap navy-ungu mengganti abu gelap Google di file values
+# Surface ungu sangat gelap (Contoh 2 digelapkan) mengganti abu
+# gelap Google di file values
 for f in $(grep -rl '#202124\|#292A2D\|#303134' chrome/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* 2>/dev/null); do
-  sed -i 's/#202124/#0B0F1A/g; s/#292A2D/#151B2E/g; s/#303134/#212B47/g' "$f" || true
+  sed -i 's/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g' "$f" || true
 done
 # Matikan dynamic color Material You (warna wallpaper cokelat di
 # Vivo Y18 menimpa tema ungu). Balik default feature-nya saja,
