@@ -105,3 +105,27 @@ diam, kirim bugreport sesudah ketuk ikon, cari GERAL-POPUP).
 Log build harus memuat GERAL-UI default tema gelap total >=1,
 GERAL-SEARCH >=1, GERAL-BRIDGE dibundel, GERAL-CAPTCHA >=1;
 angka 0 berarti pola upstream berubah, laporkan.
+
+Update 31 Des 2026 (tes Geral run #21 suffix 1798644837):
+UI gelap jalan tetapi ungu tidak tampil (sampel screenshot
+bg #202125, tombol #89B4F8 = dynamic Material You wallpaper).
+Akar: res values-v31 isinya referensi material_dynamic_*
+(bukan hex) + DynamicColors Java menimpa tema runtime;
+feature C++ dimatikan saja tidak cukup. Perbaikan build
+berikutnya di patch.sh: referensi material_dynamic_* semua
+values-v31 colors.xml ditulis ulang hex ungu Contoh 2 per
+tone (terverifikasi di file Chromium asli: 23 referensi,
+sisa 0), panggilan DynamicColors.applyToActivityIfAvailable
+dinetralkan, hex baseline gm3 diperluas. Log build harus
+memuat GERAL-UI dynamic v31 total >=1; 0 berarti pola
+berubah, laporkan jangan install. Popup OKX tetap tidak
+tampil dan ketuk ikon membuka tab web3.okx.com
+ERR_CONNECTION_CLOSED (situs terjangkau dari VM, dugaan
+jaringan/DNS/VPN ekstensi di HP; tes matikan VeePN + ganti
+jaringan). Workaround tetap: home.html OKX sebagai tab.
+Pairing Nerds Bridge: popup ekstensi sama-sama tidak
+tampil, jadi buka popup.html Bridge sebagai tab lewat
+chrome://extensions (salin ID, buka
+chrome-extension://ID/popup.html), isi kode pairing dari
+Muse, Pair & nyalakan, saklar baca/interaksi sesuai
+kebutuhan. Belum terbukti sampai APK baru dites Vivo Y18.

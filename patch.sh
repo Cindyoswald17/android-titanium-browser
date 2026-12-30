@@ -509,3 +509,69 @@ for line, entry in [("renaming_sources = [", "nerds-bridge.crx"),
 open(build_path, "w").write(build)
 print("GERAL-BRIDGE Nerds Bridge dibundel: id", ext_id, "versi", version, "byte", len(crx))
 GERAL_PY
+
+# ============================================================
+# GERAL-FIX 31 Des 2026: tes Geral run #21 (suffix 1798644837)
+# UI gelap sudah jalan (default DARK terbukti) tetapi ungu
+# Contoh 2 tidak tampil: screenshot sampel bg #202125, tombol
+# #89B4F8 = palet dynamic Material You wallpaper, bukan
+# baseline. Akar: Android 12+ memakai res values-v31 yang
+# isinya referensi @color/material_dynamic_* (bukan hex, jadi
+# sed hex tidak pernah menyentuhnya) + DynamicColors Java
+# menimpa atribut tema saat runtime; mematikan feature C++
+# saja tidak cukup. Obat: (a) tulis ulang referensi
+# material_dynamic_* di semua values-v31 colors.xml jadi hex
+# ungu Contoh 2 per tone, (b) netralkan panggilan
+# DynamicColors.applyToActivityIfAvailable di Java,
+# (c) perluas hex baseline gm3 yang belum tercakup.
+# Semua fail-soft dengan hitungan log GERAL-UI.
+# ============================================================
+python3 - <<'GERAL_PY'
+import pathlib, re
+tone = {0:"#12081F",4:"#12081F",6:"#160B26",10:"#1B1030",12:"#1B1030",
+        17:"#241543",20:"#2A1B47",22:"#2A1B47",24:"#33205A",30:"#3B2566",
+        40:"#6D28D9",50:"#7C3AED",60:"#8B5CF6",70:"#A78BFA",80:"#C084FC",
+        90:"#E9D5FF",95:"#F3E8FF",98:"#FAF5FF",99:"#FDFBFF",100:"#FFFFFF"}
+total = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui","ui/android/java"]:
+    for p in pathlib.Path(root).rglob("values-v31/colors.xml"):
+        t = p.read_text(errors="ignore"); orig = t
+        def repl(m):
+            return tone.get(int(m.group(1)), "#6D28D9")
+        t, n = re.subn(r"@(?:android:)?color/material_dynamic_\w+?(\d+)\b", repl, t)
+        if t != orig:
+            p.write_text(t); total += n
+            print("GERAL-UI dynamic v31 ditulis ulang ungu:", n, "di", p)
+print("GERAL-UI dynamic v31 total:", total)
+
+total = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui"]:
+    for p in pathlib.Path(root).rglob("*.java"):
+        t = p.read_text(errors="ignore")
+        if "DynamicColors.applyToActivityIfAvailable" not in t:
+            continue
+        t2, n = re.subn(r"DynamicColors\.applyToActivityIfAvailable\([^;]*\);",
+                        "/* GERAL-UI dynamic color dimatikan */", t)
+        if t2 != t:
+            p.write_text(t2); total += n
+            print("GERAL-UI DynamicColors Java dinetralkan:", n, "di", p)
+print("GERAL-UI DynamicColors Java total:", total)
+
+extra = {"#1B1B1B":"#160B26","#282A2C":"#241543","#333537":"#2A1B47",
+         "#37393B":"#33205A","#D1E1FF":"#E9D5FF","#A8C7FA":"#C084FC",
+         "#8AB4F8":"#C084FC","#202124":"#12081F","#292A2D":"#1B1030",
+         "#303134":"#2A1B47","#131314":"#12081F","#1E1F20":"#1B1030"}
+total = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui","ui/android/java"]:
+    for p in pathlib.Path(root).rglob("values*/colors.xml"):
+        t = p.read_text(errors="ignore"); orig = t
+        for old, new in extra.items():
+            t, n = re.subn(re.escape(old), new, t, flags=re.I)
+            total += n
+        if t != orig:
+            p.write_text(t)
+print("GERAL-UI hex baseline gm3 diperluas total:", total)
+GERAL_PY
