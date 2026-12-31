@@ -47,8 +47,18 @@ set_keys() {
         echo $LOCAL_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/local.properties
         echo $STORE_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/test.jks
     else
-        # GERAL-OVERLAY: keystore tes sekali pakai untuk build pertama
-        echo "GERAL: secrets keystore kosong, membuat keystore tes di runner"
+        # GERAL-OVERLAY: keystore tes sekali pakai untuk build pertama.
+        # PERINGATAN 31 Des 2026: signature berganti tiap build ->
+        # Geral wajib uninstall, data/pairing/ekstensi hilang tiap
+        # build. Pasang keystore tetap lewat GitHub secrets
+        # LOCAL_TEST_JKS + STORE_TEST_JKS (base64) sekali saja;
+        # lihat FIX-PLAN-BUILD23. Set GERAL_REQUIRE_STABLE_KEYSTORE=1
+        # untuk membuat build GAGAL bila secrets belum dipasang.
+        if [ "${GERAL_REQUIRE_STABLE_KEYSTORE:-0}" = "1" ]; then
+            echo "GERAL-ASSERT GAGAL: secrets keystore kosong dan GERAL_REQUIRE_STABLE_KEYSTORE=1"
+            exit 1
+        fi
+        echo "GERAL PERINGATAN: secrets keystore kosong, signature APK akan berganti (uninstall wajib)"
         printf 'storePassword=geraltest\nkeyPassword=geraltest\nkeyAlias=geral\n' > $SCRIPT_DIR/keys/local.properties
         keytool -genkeypair -v -keystore $SCRIPT_DIR/keys/test.jks -alias geral \
             -keyalg RSA -keysize 2048 -validity 10000 \

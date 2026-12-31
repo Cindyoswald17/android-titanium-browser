@@ -146,3 +146,27 @@ home sendiri. Workaround sebelum build baru: clear
 storage / uninstall-reinstall menghapus sesi tab pemicu,
 tetapi ekstensi dan wallet extension ikut hilang, jadi
 hanya bila Geral setuju. Belum terbukti sampai dites.
+
+Update build 23 (31 Des 2026, diagnosis build 22 + bugreport
+10:36 WIB): crash PINDAH SIGABRT->SIGSEGV null saat relaunch
+restore; guard router saja tidak cukup. Akar upstream: trio
+kLoadAllTabsAtStartup + kWebContentsDiscard +
+kLazyBrowserInterfaceBroker (invariant desktop-Android agar
+GetContents() non-null) + CachedFlag sLoadAllTabsAtStartup
+default true. Pencabutan LoadAllTabs demi performa DIBATALKAN.
+Semua blok GERAL kini FAIL-FAST (assert total/post-state,
+heredoc Python gagal = build berhenti). UI: DynamicColors
+semua varian + wrapContext + NTP + gate
+shouldApplyDynamicColors=false; dynamicColorThemeOverlay
+baru dihitung, belum diarahkan ke overlay ungu statis.
+Popup OKX: showPopupOnAnchor terpanggil, SW registration
+failed Status 3 = kErrorStartWorkerFailed; patch logging
+GERAL-SW saja, perilaku menunggu baris error kedua.
+Dry-run: commit file PATCH_DRY_RUN di samping build.sh (atau
+env GERAL_PATCH_DRY_RUN=1), Run workflow biasa, baca total
+GERAL-* + diff di log, hapus flag untuk build penuh.
+verify-apk.sh gerbang sesudah sign. Keystore tetap via
+secrets LOCAL_TEST_JKS/STORE_TEST_JKS + pin
+EXPECTED_CERT_SHA256. Detail: FIX-PLAN-BUILD23-20261231.md.
+BELUM terbukti sampai dry-run checkout asli + smoke + Vivo.
+Jangan serahkan APK hanya dari workflow success.

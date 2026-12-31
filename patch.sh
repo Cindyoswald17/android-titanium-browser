@@ -216,6 +216,22 @@ sed -i 's/|| mSupportedProfileType == SupportedProfileType.OFF_THE_RECORD) {/|| 
 
 export PATCHED=1
 
+# ============================================================
+# GERAL-ASSERT 31 Des 2026 (diagnosis build 22): semua blok
+# GERAL di bawah FAIL-FAST. Pola tidak cocok / total 0 / file
+# target hilang = exit 1 sebelum compile, bukan APK salah
+# terbit yang membakar kuota Geral 410 MB. set -e TIDAK
+# dinyalakan global karena patch.sh di-source build.sh dan
+# sed upstream Titanium di atas punya semantik sendiri;
+# sebagai gantinya tiap heredoc Python diakhiri
+# '|| geral_fail ...' dan tiap total wajib di-assert di
+# dalam Python (sys.exit(1) bila di bawah ambang).
+# ============================================================
+geral_fail() {
+  echo "GERAL-ASSERT GAGAL: $1 -- berhenti sebelum compile, jangan install APK dari run ini"
+  exit 1
+}
+
 # GERAL-OVERLAY label+tema (30 Des 2026: nama final pilihan Geral
 # "Jakarta Society Browser", UI ungu dominan + tulisan nama di
 # halaman awal; package tetap com.geral.browser, internal Titanium)
@@ -223,7 +239,9 @@ export PATCHED=1
 for f in $(grep -rl '>Titanium<\|>Geral Browser<' chrome/android/java/res* 2>/dev/null); do
   sed -i 's/>Titanium</>Jakarta Society Browser</g; s/>Geral Browser</>Jakarta Society Browser</g' "$f" || true
 done
-echo "GERAL-UI label Jakarta Society Browser: $(grep -rl 'Jakarta Society Browser' chrome/android/java/res* 2>/dev/null | wc -l) file res"
+GERAL_LABEL_N=$(grep -rl 'Jakarta Society Browser' chrome/android/java/res* 2>/dev/null | wc -l)
+echo "GERAL-UI label Jakarta Society Browser: $GERAL_LABEL_N file res"
+[ "$GERAL_LABEL_N" -ge 1 ] || geral_fail "label Jakarta Society Browser tidak ada di res (total $GERAL_LABEL_N)"
 # Aksen tema: palet Contoh 2 pilihan Geral 30 Des 2026 (gradasi
 # violet-magenta, aksen cyan, glassmorphism) dibuat sedikit lebih
 # gelap sesuai permintaannya "Ini bagus warnanya bisa buat sedikit
@@ -256,7 +274,9 @@ for p in [pathlib.Path("chrome/browser/flags/android/chrome_feature_list.cc")]:
     total += n
     print("GERAL-UI dynamic color dimatikan:", n, "feature di", p)
 print("GERAL-UI dynamic color total:", total)
+import sys; sys.exit(0 if total >= 1 else 1)  # GERAL-ASSERT total wajib >=1
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 # Tulisan nama di halaman awal: judul tab baru + hint kotak cari NTP.
 # Hanya string resource bernama persis, fail-soft dengan hitungan log.
 python3 - <<'GERAL_PY'
@@ -278,7 +298,9 @@ for root in ["chrome/android/java", "components/browser_ui"]:
         if t != orig:
             p.write_text(t)
 print("GERAL-UI string halaman awal Jakarta Society Browser:", total, "string diganti")
+import sys; sys.exit(0 if total >= 1 else 1)  # GERAL-ASSERT total wajib >=1
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 # Pastikan bundled extensions dist ada walau kosong
 mkdir -p titanium/dist
 [ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
@@ -358,6 +380,8 @@ for p in pathlib.Path("chrome/browser/ui/android/night_mode").rglob("NightModeUt
         p.write_text(t); total += n
     print("GERAL-UI default tema gelap:", n, "di", p)
 print("GERAL-UI default tema gelap total:", total)
+GERAL_FAILS = []
+if total < 1: GERAL_FAILS.append("default tema gelap total 0")
 
 # 1b. Dynamic color: perluas pencarian file feature list.
 total = 0
@@ -373,7 +397,7 @@ for p in [pathlib.Path("chrome/browser/flags/android/chrome_feature_list.cc"),
         p.write_text(t2)
     total += n
     print("GERAL-UI dynamic color dimatikan:", n, "di", p)
-print("GERAL-UI dynamic color total (perluasan):", total)
+print("GERAL-UI dynamic color total (perluasan, informasional; blok pertama sudah assert >=1):", total)
 
 # 4. Mesin pencari default Google: Vanadium/Titanium mengganti
 # fallback prepopulated ke duckduckgo.id di
@@ -387,8 +411,10 @@ if p.exists():
     if n:
         p.write_text(t2)
     print("GERAL-SEARCH default Google (duckduckgo.id -> google.id):", n)
+    if n < 1: GERAL_FAILS.append("search google.id total 0")
 else:
     print("GERAL-SEARCH file prepopulate tidak ada")
+    GERAL_FAILS.append("file template_url_prepopulate_data.cc tidak ada")
 
 # 6. CAPTCHA tidak muncul: Vanadium memblokir cookie pihak
 # ketiga secara default; challenge Cloudflare/Turnstile/
@@ -409,18 +435,20 @@ for root in ["chrome/browser/prefs", "components/content_settings/core/browser",
             p.write_text(t2); total += n + n2
             print("GERAL-CAPTCHA cookie pihak ketiga diizinkan:", n + n2, "di", p)
 print("GERAL-CAPTCHA total:", total)
+if total < 1: GERAL_FAILS.append("captcha cookie total 0 (pola Vanadium berubah, perbaiki pola dari checkout asli)")
 
-# 5. Performa: cabut EnableFeature kLoadAllTabsAtStartup yang
-# ditambahkan blok feature_overrides di atas (memuat semua tab
-# saat start = berat di Helio G85/RAM kecil).
-p = pathlib.Path("chrome/browser/chrome_browser_field_trials.cc")
-if p.exists():
-    t = p.read_text(errors="ignore")
-    t2, n = re.subn(r".*kLoadAllTabsAtStartup.*\n", "", t)
-    if n:
-        p.write_text(t2)
-    print("GERAL-PERF LoadAllTabsAtStartup dicabut:", n)
+# 5. LoadAllTabsAtStartup TIDAK dicabut lagi (koreksi 31 Des 2026):
+# riset upstream membuktikan trio kLoadAllTabsAtStartup +
+# kWebContentsDiscard + kLazyBrowserInterfaceBroker adalah invariant
+# desktop-Android agar GetContents() non-null untuk tab restore;
+# mencabutnya demi performa mengembalikan crash TabsEventRouter.
+# Blok GERAL-CRASH-UPSTREAM di bawah memastikan trio aktif.
+print("GERAL-PERF LoadAllTabsAtStartup dipertahankan (invariant anti-crash, bukan perf)")
+if GERAL_FAILS:
+    print("GERAL-ASSERT GAGAL blok 30Des malam:", "; ".join(GERAL_FAILS))
+    import sys; sys.exit(1)
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 
 # 1c. Warna diperluas: akar res lebih luas + abu gelap baseline
 # tambahan, tetap hanya mengganti hex persis (fail-soft).
@@ -428,6 +456,7 @@ for f in $(grep -rl '#1A73E8\|#4285F4\|#8AB4F8\|#A8C7FA\|#202124\|#292A2D\|#3031
   sed -i 's/#1A73E8/#6D28D9/g; s/#4285F4/#A21CAF/g; s/#8AB4F8/#06B6D4/g; s/#A8C7FA/#C084FC/g; s/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g; s/#131314/#12081F/g; s/#1E1F20/#1B1030/g' "$f" || true
 done
 echo "GERAL-UI warna ungu Contoh 2 diperluas ke res ui/browser_ui/toolbar"
+grep -rqi "#6D28D9" chrome/android/java/res* components/browser_ui/styles/android/java/res* 2>/dev/null || geral_fail "ungu #6D28D9 tidak ditemukan di res sesudah recolor"
 
 # 2. Popup ekstensi: log diagnostik di jalur tampil popup.
 # Catatan jujur: popup OKX sudah tidak terpicu di Titanium ori
@@ -438,7 +467,35 @@ echo "GERAL-UI warna ungu Contoh 2 diperluas ke res ui/browser_ui/toolbar"
 # GERAL-POPUP agar logcat/bugreport berikutnya menunjukkan
 # apakah showPopupOnAnchor terpanggil dan anchor-nya apa.
 sed -i 's|private void showPopupOnAnchor() {|& android.util.Log.i("GERAL-POPUP", "showPopupOnAnchor called");|' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java
-echo "GERAL-POPUP log diagnostik: $(grep -c 'GERAL-POPUP' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionPopup.java 2>/dev/null | awk -F: '{s+=$2} END {print s+0}') titik"
+GERAL_POPUP_LOG_N=$(grep -c 'GERAL-POPUP' chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionPopup.java 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')
+echo "GERAL-POPUP log diagnostik: $GERAL_POPUP_LOG_N titik"
+[ "$GERAL_POPUP_LOG_N" -ge 2 ] || geral_fail "log GERAL-POPUP kurang dari 2 titik (total $GERAL_POPUP_LOG_N)"
+
+# 2b. Popup OKX SW Status 3 (kErrorStartWorkerFailed): patch
+# LOGGING saja, bukan perilaku. Baris error kedua + log
+# DidStartWorkerFail belum ada di tangan; tanpa itu patch
+# perilaku = tebak. Marker GERAL-SW di jalur registrasi/start
+# SW ekstensi agar bugreport berikutnya menyebut titik gagal.
+python3 - <<'GERAL_PY'
+import pathlib, re, sys
+total = 0
+for cand in ["extensions/browser/service_worker_task_queue.cc",
+             "extensions/browser/service_worker/service_worker_task_queue.cc"]:
+    p = pathlib.Path(cand)
+    if not p.exists():
+        continue
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r"((?:void|bool) ServiceWorkerTaskQueue::(?:DidStartWorkerFail|DidRegisterServiceWorker)\([^)]*\) \{)",
+                    r'\1 LOG(ERROR) << "GERAL-SW service worker registration/start failure path"; // GERAL-SW', t)
+    if t2 != t:
+        p.write_text(t2); total += n
+        print("GERAL-SW log ditanam:", n, "di", cand)
+print("GERAL-SW total:", total)
+if total < 1:
+    print("GERAL-ASSERT GAGAL: jalur DidStartWorkerFail/DidRegisterServiceWorker tidak ditemukan di checkout 159")
+    sys.exit(1)
+GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok GERAL-SW logging gagal"
 
 # 3. Konektor Muse via relay: Nerds Bridge dibundel bawaan.
 # Akar masalah: extensions/dist tidak pernah ada di repo,
@@ -508,7 +565,13 @@ for line, entry in [("renaming_sources = [", "nerds-bridge.crx"),
     build = head + line + body + "  ]" + tail
 open(build_path, "w").write(build)
 print("GERAL-BRIDGE Nerds Bridge dibundel: id", ext_id, "versi", version, "byte", len(crx))
+assert len(crx) > 1000 and crx[:4] == b"Cr24", "CRX3 tidak valid"
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ -s titanium/dist/nerds-bridge.crx ] || geral_fail "titanium/dist/nerds-bridge.crx kosong/tidak ada"
+grep -q 'nerds-bridge.crx' titanium/dist/bundled.json || geral_fail "bundled.json tidak memuat entri nerds-bridge.crx"
+grep -q 'extensions/nerds-bridge.crx' titanium/dist/BUILD.gn || geral_fail "BUILD.gn tidak mendaftarkan extensions/nerds-bridge.crx"
+echo "GERAL-BRIDGE assert lolos: crx + bundled.json + BUILD.gn"
 
 # ============================================================
 # GERAL-FIX 31 Des 2026: tes Geral run #21 (suffix 1798644837)
@@ -544,20 +607,58 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
             p.write_text(t); total += n
             print("GERAL-UI dynamic v31 ditulis ulang ungu:", n, "di", p)
 print("GERAL-UI dynamic v31 total:", total)
+GERAL_V31_TOTAL = total
 
+# GERAL-ASSERT 31Des: tangkap SEMUA varian DynamicColors
+# (applyToActivityIfAvailable tunggal DAN applyToActivitiesIfAvailable
+# jamak yang dipasang sekali di Application) di akar yang lebih luas
+# termasuk ui/android. Varian jamak yang lolos = warna wallpaper
+# runtime tetap menimpa ungu walau values-v31 sudah ditulis ulang.
 total = 0
 for root in ["chrome/android/java","chrome/browser/ui/android",
-             "components/browser_ui"]:
+             "components/browser_ui","ui/android/java",
+             "chrome/browser/android","chrome/browser/ntp_customization"]:
+    if not pathlib.Path(root).exists():
+        continue
     for p in pathlib.Path(root).rglob("*.java"):
         t = p.read_text(errors="ignore")
-        if "DynamicColors.applyToActivityIfAvailable" not in t:
+        if "DynamicColors." not in t and "applyDynamicColorToActivity" not in t:
             continue
-        t2, n = re.subn(r"DynamicColors\.applyToActivityIfAvailable\([^;]*\);",
+        t2, n = re.subn(r"DynamicColors\.(?:applyToActivit\w*|wrapContextIfAvailable)\([^;]*\);",
                         "/* GERAL-UI dynamic color dimatikan */", t)
+        t2, n2 = re.subn(r"\w*\.?applyDynamicColorToActivity\([^;]*\);",
+                        "/* GERAL-UI dynamic color NTP dimatikan */", t2)
+        n += n2
         if t2 != t:
             p.write_text(t2); total += n
             print("GERAL-UI DynamicColors Java dinetralkan:", n, "di", p)
 print("GERAL-UI DynamicColors Java total:", total)
+# Choke point resmi upstream: ChromeBaseAppCompatActivity
+# shouldApplyDynamicColors() (incognito melewatinya). Paksa false.
+gate = 0
+for p in pathlib.Path("chrome/android/java").rglob("ChromeBaseAppCompatActivity.java"):
+    t = p.read_text(errors="ignore")
+    t2, n = re.subn(r"(boolean shouldApplyDynamicColors\(\) \{)",
+                    r"\1 if (true) return false; // GERAL-UI", t)
+    if t2 != t:
+        p.write_text(t2); gate += n
+print("GERAL-UI shouldApplyDynamicColors dipaksa false:", gate)
+# dynamicColorThemeOverlay: hitung saja dulu. Mengarahkan ke overlay
+# ungu statis butuh definisi style terverifikasi di checkout 159;
+# patch buta berisiko gagal link resource. Angka ini wajib dibaca
+# dari log dry-run sebelum build penuh.
+overlay = 0
+for root in ["components/browser_ui", "chrome/android/java", "ui/android/java"]:
+    if not pathlib.Path(root).exists():
+        continue
+    for p in pathlib.Path(root).rglob("themes.xml"):
+        overlay += p.read_text(errors="ignore").count("dynamicColorThemeOverlay")
+print("GERAL-UI dynamicColorThemeOverlay ditemukan (informasional, belum diarahkan):", overlay)
+GERAL_FAILS = []
+if gate < 1:
+    GERAL_FAILS.append("shouldApplyDynamicColors gate total 0 (verifikasi nama di checkout 159)")
+if total < 1:
+    GERAL_FAILS.append("DynamicColors Java total 0 (panggilan ada di akar/library lain, cari di checkout asli)")
 
 extra = {"#1B1B1B":"#160B26","#282A2C":"#241543","#333537":"#2A1B47",
          "#37393B":"#33205A","#D1E1FF":"#E9D5FF","#A8C7FA":"#C084FC",
@@ -573,8 +674,100 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
             total += n
         if t != orig:
             p.write_text(t)
-print("GERAL-UI hex baseline gm3 diperluas total:", total)
+print("GERAL-UI hex baseline gm3 diperluas total (informasional):", total)
+if GERAL_V31_TOTAL < 1: GERAL_FAILS.append("dynamic v31 total 0")
+# Post-state: tidak ada material_dynamic_ tersisa di values-v31 akar dicari
+left = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui","ui/android/java"]:
+    if not pathlib.Path(root).exists(): continue
+    for fp in pathlib.Path(root).rglob("values-v31/colors.xml"):
+        left += fp.read_text(errors="ignore").count("material_dynamic_")
+print("GERAL-UI material_dynamic_ tersisa di values-v31:", left)
+if left: GERAL_FAILS.append(f"material_dynamic_ tersisa {left} di values-v31")
+# Post-state: tidak ada panggilan DynamicColors tersisa di akar dicari
+left = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui","ui/android/java",
+             "chrome/browser/android","chrome/browser/ntp_customization"]:
+    if not pathlib.Path(root).exists(): continue
+    for fp in pathlib.Path(root).rglob("*.java"):
+        txt = fp.read_text(errors="ignore")
+        left += txt.count("DynamicColors.applyToActivit") + txt.count("DynamicColors.wrapContextIfAvailable")
+print("GERAL-UI panggilan DynamicColors tersisa:", left)
+if left: GERAL_FAILS.append(f"panggilan DynamicColors tersisa {left}")
+if GERAL_FAILS:
+    print("GERAL-ASSERT GAGAL blok UI 31Des:", "; ".join(GERAL_FAILS))
+    import sys; sys.exit(1)
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+
+# ============================================================
+# GERAL-CRASH-UPSTREAM 31 Des 2026: akar crash tab restore.
+# Kontrak TabInterface::GetContents() BOLEH null di Android
+# untuk tab belum dimuat; upstream desktop-Android
+# mengaktifkan trio kLoadAllTabsAtStartup +
+# kWebContentsDiscard + kLazyBrowserInterfaceBroker agar
+# tab restore langsung unfreeze rendererless dan punya
+# WebContents sebelum konsumen ekstensi melihatnya. Guard
+# router saja terbukti memindahkan crash SIGABRT->SIGSEGV
+# (build 22). Blok ini: trio tepat 1x di titik anchor aktif
+# (di luar #if 0), CachedFlag Java default true (run
+# pertama/install bersih), kDesktopAndroidBackgroundTabLoading
+# TIDAK ikut (itu yang memuat halaman background di HP).
+# ============================================================
+python3 - <<'GERAL_PY'
+import pathlib, re, sys
+fails = []
+p = pathlib.Path("chrome/browser/chrome_browser_field_trials.cc")
+if not p.exists():
+    print("GERAL-CRASH-UPSTREAM GAGAL: chrome_browser_field_trials.cc tidak ada"); sys.exit(1)
+t = p.read_text(errors="ignore")
+trio = ["features::kWebContentsDiscard",
+        "features::kLazyBrowserInterfaceBroker",
+        "chrome::android::kLoadAllTabsAtStartup"]
+# Hapus semua baris enable trio yang ada (hindari duplikat / terjebak #if 0),
+# lalu sisipkan tepat 1x sesudah anchor aktif hasil patch upstream di atas.
+for feat in trio:
+    t, n = re.subn(r".*EnableFeature\(" + re.escape(feat) + r"\).*(?:\n|$)", "", t)
+    print("GERAL-CRASH-UPSTREAM baris lama dihapus", feat, ":", n)
+anchor = "feature_overrides.EnableFeature(chrome::android::kChromeNativeUrlOverriding);"
+if anchor not in t:
+    fails.append("anchor kChromeNativeUrlOverriding tidak ada (sed upstream tidak kena)")
+else:
+    ins = anchor + "\n" + "\n".join(
+        f"feature_overrides.EnableFeature({f}); // GERAL-CRASH-UPSTREAM" for f in trio)
+    t = t.replace(anchor, ins, 1)
+if "kDesktopAndroidBackgroundTabLoading" in t and \
+   re.search(r"EnableFeature\([^)]*kDesktopAndroidBackgroundTabLoading", t):
+    fails.append("kDesktopAndroidBackgroundTabLoading ikut ter-enable (dilarang di HP)")
+p.write_text(t)
+for feat in trio:
+    n = t.count(f"EnableFeature({feat})")
+    print("GERAL-CRASH-UPSTREAM aktif", feat, ":", n)
+    if n != 1: fails.append(f"{feat} count {n} != 1")
+# CachedFlag Java: default false -> true khusus sLoadAllTabsAtStartup
+cands = list(pathlib.Path("chrome/browser/flags").rglob("ChromeFeatureList.java"))
+done = 0
+for fp in cands:
+    txt = fp.read_text(errors="ignore")
+    m = re.search(r"sLoadAllTabsAtStartup", txt)
+    if not m: continue
+    seg = txt[m.start():m.start()+400]
+    seg2, n = re.subn(r"(defaultValue\s*=\s*)false", r"\g<1>true", seg, count=1)
+    if n == 0:
+        seg2, n = re.subn(r"\bfalse\b", "true", seg, count=1)
+    if n:
+        fp.write_text(txt[:m.start()] + seg2 + txt[m.start()+400:])
+        done += n
+        print("GERAL-CRASH-UPSTREAM CachedFlag sLoadAllTabsAtStartup default true di", fp)
+print("GERAL-CRASH-UPSTREAM CachedFlag total:", done)
+if done != 1: fails.append(f"CachedFlag sLoadAllTabsAtStartup total {done} != 1 (verifikasi pola di checkout 159)")
+if fails:
+    print("GERAL-ASSERT GAGAL crash-upstream:", "; ".join(fails)); sys.exit(1)
+print("GERAL-CRASH-UPSTREAM assert lolos: trio 1x + CachedFlag true")
+GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok crash-upstream gagal"
 
 # ============================================================
 # GERAL-CRASH 31 Des 2026: bugreport Geral 01:41 WIB, run #21
@@ -623,4 +816,27 @@ for i, seg in enumerate(parts):
     total += n
 p.write_text("".join(parts))
 print("GERAL-CRASH tabs_event_router guard null total:", total)
+import sys
+final = p.read_text(errors="ignore")
+if total < 5:
+    print("GERAL-ASSERT GAGAL: guard TabsEventRouter total", total, "< 5, pola upstream berubah")
+    sys.exit(1)
+if "CHECK(contents);" in final or "CHECK(web_contents);" in final:
+    print("GERAL-ASSERT GAGAL: CHECK(contents/web_contents) masih tersisa di tabs_event_router.cc")
+    sys.exit(1)
+on_added = [s for s in re.split(r"(?=void TabsEventRouter::)", final)
+            if s.startswith("void TabsEventRouter::OnTabAdded")]
+if not on_added or "GERAL-CRASH" not in on_added[0]:
+    print("GERAL-ASSERT GAGAL: guard GERAL-CRASH tidak ada di OnTabAdded")
+    sys.exit(1)
+for fn in ["OnTabAdded","OnActiveTabChanged","OnTabRemoved","OnTabMoved",
+           "OnHighlightedTabsChanged","UpdateTabIndices"]:
+    seg = [s for s in re.split(r"(?=void TabsEventRouter::)", final)
+           if s.startswith("void TabsEventRouter::" + fn)]
+    if seg and "GERAL-CRASH" not in seg[0]:
+        print("GERAL-ASSERT GAGAL: handler", fn, "tanpa guard GERAL-CRASH")
+        sys.exit(1)
+    print("GERAL-CRASH handler", fn, ":", "guard ada" if seg else "tidak ada di file (catat)")
+print("GERAL-CRASH assert lolos: total>=5, CHECK contents bersih, guard per handler")
 GERAL_PY
+[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"

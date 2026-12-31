@@ -13,6 +13,24 @@ sync_chromium
 ./build/install-build-deps.sh --no-prompt
 
 source $SCRIPT_DIR/patch.sh
+GERAL_PATCH_RC=$?
+if [ "$GERAL_PATCH_RC" -ne 0 ]; then
+    echo "GERAL-ASSERT GAGAL: patch.sh rc=$GERAL_PATCH_RC, berhenti sebelum gn/compile"
+    exit 1
+fi
+echo "GERAL patch.sh selesai rc=0, semua assert GERAL lolos"
+# GERAL dry-run 31 Des 2026: GERAL_PATCH_DRY_RUN=1 berhenti di sini
+# (checkout + patch + assert saja, tanpa gn/compile 2 jam). Dipakai
+# CI patch dry-run untuk membuktikan pola cocok di source asli dan
+# membaca total GERAL-* sebelum build penuh dibakar.
+if [ "${GERAL_PATCH_DRY_RUN:-0}" = "1" ] || [ -f "$SCRIPT_DIR/PATCH_DRY_RUN" ]; then
+    echo "GERAL-PATCH-DRY-RUN: diff stat sesudah patch (flag file/env, tanpa compile):"
+    git diff --stat
+    git diff --name-status | head -100
+    git status --porcelain | head -100
+    echo "GERAL-PATCH-DRY-RUN lolos, keluar tanpa compile"
+    exit 0
+fi
 cp $SCRIPT_DIR/args.gn out/Default/args.gn
 gn gen out/Default # gn args out/Default; echo 'treat_warnings_as_errors = false' >> out/Default/args.gn
 mkdir -p out/tmp out/release
@@ -129,4 +147,6 @@ export PATH=$PWD/third_party/jdk/current/bin/:$PATH
 export ANDROID_HOME=$PWD/third_party/android_sdk/public
 sign_apk out/tmp/$VERSION-arm64-v8a.apk out/release/$VERSION-arm64-v8a.apk
 sign_aab out/tmp/$VERSION-arm64-v8a.aab out/release/$VERSION-arm64-v8a.aab
+# GERAL verify gate: APK diperiksa di runner sebelum publish.
+bash $SCRIPT_DIR/verify-apk.sh out/release/$VERSION-arm64-v8a.apk || { echo "GERAL-ASSERT GAGAL: verify-apk"; exit 1; }
 rm -rf $SCRIPT_DIR/keys
