@@ -558,41 +558,70 @@ else:
 # ketiga secara default; challenge Cloudflare/Turnstile/
 # hCaptcha butuh cookie pihak ketiga + storage iframe
 # challenge, jadi widget kosong/spinner. Kembalikan default
-# Chromium (izinkan) untuk pref block_third_party_cookies.
-# Bukan bypass CAPTCHA: challenge tetap harus dijawab Geral.
-# Patch Vanadium "disable third party cookies by default" ada di
-# components/content_settings/core/browser/cookie_settings.cc,
-# CookieSettings::RegisterProfilePrefs:
-# RegisterBooleanPref(prefs::kBlockThirdPartyCookies, true).
-# File itu tidak memuat literal "block_third_party_cookies"
-# (literalnya di pref_names.cc), jadi gate lama yang menuntut
-# literal itu melewatkan file sasarannya sendiri. Gate sekarang
-# menerima nama konstantanya juga, dan assert-nya post-state:
-# registrasi pref itu wajib berakhir false, sudah false dari
-# upstream juga lolos.
+# Chromium (izinkan di tab biasa). Bukan bypass CAPTCHA:
+# challenge tetap harus dijawab Geral.
+# Run #27 membuktikan registrasi boolean lama
+# RegisterBooleanPref(kBlockThirdPartyCookies, ...) sudah
+# TIDAK ADA di checkout 159 (post-state [] di cookie_settings.cc,
+# policy_handler, unittest; nama konstantanya tinggal untuk
+# migrasi/baca). Default modern ada di registrasi integer
+# prefs::kCookieControlsMode di CookieSettings::RegisterProfilePrefs
+# (cookie_settings.cc): upstream kIncognitoOnly (blokir hanya
+# incognito) atau kOff, patch Vanadium/Debian menggesernya ke
+# CookieControlsMode::kBlockThirdParty. Itu yang diflip balik
+# ke kIncognitoOnly, hanya di dalam segmen registrasi itu
+# (kBlockThirdParty di tempat lain, mis. perbandingan migrasi
+# di factory, tidak disentuh). Boolean lama tetap diflip bila
+# masih ada di fork lain. Assert post-state: segmen registrasi
+# kCookieControlsMode ditemukan dan berakhir kIncognitoOnly/
+# kOff tanpa kBlockThirdParty; boolean bila ada wajib false.
 total = 0
 for root in ["chrome/browser/prefs", "components/content_settings/core/browser",
              "chrome/browser/content_settings"]:
     for p in pathlib.Path(root).rglob("*.cc"):
-        t = p.read_text(errors="ignore")
-        if "kBlockThirdPartyCookies" not in t and \
-           "block_third_party_cookies" not in t:
+        if "unittest" in p.name or "test" in p.name:
             continue
-        t2, n = re.subn(
+        t = p.read_text(errors="ignore")
+        if "kCookieControlsMode" not in t and \
+           "kBlockThirdPartyCookies" not in t:
+            continue
+        orig = t
+        # Boolean lama (bila masih terdaftar di fork ini).
+        t, nb = re.subn(
             r"(RegisterBooleanPref\(\s*(?:prefs::)?kBlockThirdPartyCookies\s*,\s*)true\b",
             r"\1false", t)
-        t2, n2 = re.subn(r"(block_third_party_cookies\"?\s*,\s*)true\b", r"\1false", t2)
-        if t2 != t:
-            p.write_text(t2); t = t2
-        post = re.findall(
+        post_bool = re.findall(
             r"RegisterBooleanPref\(\s*(?:prefs::)?kBlockThirdPartyCookies\s*,\s*(true|false)\b",
             t)
-        ok = bool(post) and all(v == "false" for v in post)
+        # Segmen registrasi kCookieControlsMode sampai SYNCABLE_PREF).
+        seg_pat = re.compile(
+            r"RegisterIntegerPref\(\s*(?:prefs::)?kCookieControlsMode\b"
+            r".*?SYNCABLE_PREF\s*\)", re.S)
+        nm = [0]
+        def _flip_seg(m):
+            s2, k = re.subn(r"CookieControlsMode::kBlockThirdParty\b",
+                            "CookieControlsMode::kIncognitoOnly", m.group(0))
+            nm[0] += k
+            return s2
+        t = seg_pat.sub(_flip_seg, t)
+        segs = seg_pat.findall(t)
+        mode_ok = bool(segs) and all(
+            ("kIncognitoOnly" in s or "CookieControlsMode::kOff" in s)
+            and "CookieControlsMode::kBlockThirdParty" not in s
+            for s in segs)
+        bool_ok = all(v == "false" for v in post_bool)
+        if t != orig:
+            p.write_text(t)
+        ok = mode_ok and bool_ok
         total += 1 if ok else 0
-        print("GERAL-CAPTCHA cookie pihak ketiga: flip", n + n2,
-              "post-state registrasi", post, "di", p)
+        print("GERAL-CAPTCHA cookie pihak ketiga: flip mode", nm[0],
+              "flip boolean", nb, "segmen kCookieControlsMode", len(segs),
+              "mode_ok", mode_ok, "post-state boolean", post_bool, "di", p)
+        if segs and not mode_ok:
+            for s in segs:
+                print("GERAL-CAPTCHA segmen registrasi:", " ".join(s.split())[:300])
 print("GERAL-CAPTCHA total:", total)
-if total < 1: GERAL_FAILS.append("captcha cookie post-state bukan false (registrasi kBlockThirdPartyCookies tidak ditemukan/masih true)")
+if total < 1: GERAL_FAILS.append("captcha cookie post-state bukan izinkan (registrasi kCookieControlsMode tidak ditemukan/masih kBlockThirdParty)")
 
 # 5. LoadAllTabsAtStartup TIDAK dicabut lagi (koreksi 31 Des 2026):
 # riset upstream membuktikan trio kLoadAllTabsAtStartup +
