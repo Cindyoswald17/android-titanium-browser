@@ -636,13 +636,90 @@ if GERAL_FAILS:
 GERAL_PY
 [ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 
-# 1c. Warna diperluas: akar res lebih luas + abu gelap baseline
-# tambahan, tetap hanya mengganti hex persis (fail-soft).
-for f in $(grep -rl '#1A73E8\|#4285F4\|#8AB4F8\|#A8C7FA\|#202124\|#292A2D\|#303134\|#131314\|#1E1F20' chrome/browser/ui/android/*/java/res*/values* ui/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* chrome/android/java/res*/values* 2>/dev/null); do
-  sed -i 's/#1A73E8/#6D28D9/g; s/#4285F4/#A21CAF/g; s/#8AB4F8/#06B6D4/g; s/#A8C7FA/#C084FC/g; s/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g; s/#131314/#12081F/g; s/#1E1F20/#1B1030/g' "$f" || true
+# 1c. Warna diperluas. Bukti run #29 dry-run (1 Jan 2027):
+# assert ungu gagal karena dua kesalahan pola lama:
+# (a) hex sumber yang dicari (#1A73E8 dkk) sudah tidak dipakai
+#     palet Chromium 159 -- baseline_primary_40 sekarang
+#     #0B57D0, 80 #A8C7FA, 50 #1B6EF3 di
+#     ui/android/java/res/values/color_palette.xml, dan file
+#     res lain hanya mereferensi @color/baseline_*/material_*;
+# (b) assert grep hanya mencari di chrome/android + browser_ui
+#     styles, tidak termasuk ui/android tempat palet tinggal,
+#     jadi recolor yang kena pun tidak terlihat assert.
+# Perbaikan jujur: recolor BERDASARKAN NAMA warna di
+# color_palette.xml (sumber kebenaran palet UI), assert
+# post-state per nama wajib, bukan sekadar hex ada di suatu
+# tempat. Hex sed lama dipertahankan sebagai pelengkap.
+for f in $(grep -rl '#1A73E8\|#8AB4F8\|#A8C7FA\|#202124\|#292A2D\|#303134\|#131314\|#1E1F20' chrome/browser/ui/android/*/java/res*/values* ui/android/java/res*/values* components/browser_ui/styles/android/java/res*/values* chrome/android/java/res*/values* 2>/dev/null); do
+  sed -i 's/#1A73E8/#6D28D9/g; s/#8AB4F8/#06B6D4/g; s/#A8C7FA/#C084FC/g; s/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g; s/#131314/#12081F/g; s/#1E1F20/#1B1030/g' "$f" || true
 done
+python3 - <<'GERAL_PY'
+import pathlib, re, sys
+p = pathlib.Path("ui/android/java/res/values/color_palette.xml")
+if not p.exists():
+    print("GERAL-ASSERT GAGAL: color_palette.xml tidak ada di ui/android/java/res/values")
+    sys.exit(1)
+t = p.read_text(errors="ignore")
+# Palet Contoh 2 digelapkan per tone: primary violet,
+# secondary magenta, surface gm3 ungu sangat gelap.
+palette = {
+    "baseline_primary_10": "#2E1065", "baseline_primary_20": "#4C1D95",
+    "baseline_primary_30": "#581C87", "baseline_primary_40": "#6D28D9",
+    "baseline_primary_50": "#7C3AED", "baseline_primary_60": "#8B5CF6",
+    "baseline_primary_70": "#A78BFA", "baseline_primary_80": "#C084FC",
+    "baseline_primary_90": "#E9D5FF", "baseline_primary_95": "#F3E8FF",
+    "baseline_secondary_20": "#4A044E", "baseline_secondary_25": "#701A75",
+    "baseline_secondary_30": "#86198F", "baseline_secondary_35": "#A21CAF",
+    "baseline_secondary_40": "#A21CAF", "baseline_secondary_50": "#C026D3",
+    "baseline_secondary_60": "#D946EF", "baseline_secondary_70": "#E879F9",
+    "baseline_secondary_80": "#F0ABFC", "baseline_secondary_90": "#FAE8FF",
+    "baseline_secondary_95": "#FDF4FF",
+    "gm3_baseline_surface_tint_light": "#7C3AED",
+    "gm3_baseline_surface_tint_dark": "#E9D5FF",
+    "gm3_baseline_surface_dark": "#12081F",
+    "gm3_baseline_surface_container_dark": "#1B1030",
+    "gm3_baseline_surface_container_low_dark": "#160B26",
+    "gm3_baseline_surface_container_high_dark": "#241543",
+    "gm3_baseline_surface_container_highest_dark": "#2A1B47",
+    "gm3_baseline_surface_bright_dark": "#33205A",
+}
+counts = {}
+for name, hexv in palette.items():
+    t, n = re.subn(
+        r'(<color\s+name="' + re.escape(name) + r'"[^>]*>)\s*#[0-9A-Fa-f]{6,8}\s*(</color>)',
+        r"\g<1>" + hexv + r"\g<2>", t)
+    counts[name] = n
+# Varian alpha primary: pertahankan byte alpha, ganti RGB-nya.
+for tone, hexv in (("40", "6D28D9"), ("80", "C084FC")):
+    t, n = re.subn(
+        r'(<color\s+name="baseline_primary_' + tone +
+        r'_alpha_\d+"[^>]*>)\s*#([0-9A-Fa-f]{2})[0-9A-Fa-f]{6}\s*(</color>)',
+        r"\g<1>#\g<2>" + hexv + r"\g<3>", t)
+    counts[f"baseline_primary_{tone}_alpha_*"] = n
+p.write_text(t)
+total = sum(counts.values())
+print("GERAL-UI recolor color_palette.xml per nama total:", total,
+      {k: v for k, v in counts.items() if v})
+# Assert post-state per nama yang dipakai tema UI: definisi
+# harus persis ungu Contoh 2 sesudah patch.
+fails = []
+for name in ("baseline_primary_40", "baseline_primary_80",
+             "baseline_primary_30", "baseline_primary_50"):
+    m = re.search(r'<color\s+name="' + name + r'"[^>]*>\s*(#[0-9A-Fa-f]{6,8})\s*</color>', t)
+    got = m.group(1).upper() if m else None
+    print("GERAL-UI post-state", name, "=", got)
+    if got != palette[name]:
+        fails.append(f"{name} post-state {got} != {palette[name]}")
+if total < 10:
+    fails.append(f"recolor color_palette total {total} < 10 (nama warna berubah di checkout?)")
+if fails:
+    print("GERAL-ASSERT GAGAL recolor ungu:", "; ".join(fails))
+    sys.exit(1)
+print("GERAL-UI assert ungu lolos: baseline_primary_40 #6D28D9 di color_palette.xml")
+GERAL_PY
+[ $? -eq 0 ] || geral_fail "recolor ungu color_palette.xml gagal (lihat log GERAL-UI di atas)"
 echo "GERAL-UI warna ungu Contoh 2 diperluas ke res ui/browser_ui/toolbar"
-grep -rqi "#6D28D9" chrome/android/java/res* components/browser_ui/styles/android/java/res* 2>/dev/null || geral_fail "ungu #6D28D9 tidak ditemukan di res sesudah recolor"
+grep -rqi "#6D28D9" ui/android/java/res/values/color_palette.xml chrome/android/java/res* components/browser_ui/styles/android/java/res* 2>/dev/null || geral_fail "ungu #6D28D9 tidak ditemukan di res sesudah recolor"
 
 # 2. Popup ekstensi: log diagnostik di jalur tampil popup.
 # Catatan jujur: popup OKX sudah tidak terpicu di Titanium ori
@@ -860,7 +937,10 @@ extra = {"#1B1B1B":"#160B26","#282A2C":"#241543","#333537":"#2A1B47",
 total = 0
 for root in ["chrome/android/java","chrome/browser/ui/android",
              "components/browser_ui","ui/android/java"]:
-    for p in pathlib.Path(root).rglob("values*/colors.xml"):
+    # color_palette.xml ikut: palet gm3/baseline tinggal di sana,
+    # bukan colors.xml (akar kegagalan assert ungu run #29).
+    for p in list(pathlib.Path(root).rglob("values*/colors.xml")) + \
+             list(pathlib.Path(root).rglob("values*/color_palette.xml")):
         t = p.read_text(errors="ignore"); orig = t
         for old, new in extra.items():
             t, n = re.subn(re.escape(old), new, t, flags=re.I)
