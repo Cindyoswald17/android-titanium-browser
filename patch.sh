@@ -343,27 +343,72 @@ sys.exit(1)
 GERAL_PY
 [ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 # Tulisan nama di halaman awal: judul tab baru + hint kotak cari NTP.
-# Hanya string resource bernama persis, fail-soft dengan hitungan log.
+# Bukti run #26 dry-run (31 Des 2026): blok lama mencari
+# strings.xml bernama new_tab_page_title/search_box_hint dan
+# totalnya 0. Di checkout Chromium string Android TIDAK ada di
+# strings.xml sumber -- strings.xml itu hasil generate GRIT saat
+# build. Sumbernya file .grd/.grdp: judul NTP yang dipakai
+# NewTabPage.java adalah R.string.new_tab_title, definisinya
+# message IDS_NEW_TAB_TITLE di components/
+# new_or_sad_tab_strings.grdp; hint kotak cari NTP yang dipakai
+# SearchBoxViewBinder.java adalah R.string.omnibox_empty_hint,
+# definisinya message IDS_OMNIBOX_EMPTY_HINT di .grd string
+# Android (java_strings_grd menurunkan nama R.string dari nama
+# message IDS_*). Jadi yang diedit isi <message> di .grd/.grdp,
+# dengan strings.xml sebagai fallback bila fork menyediakannya.
+# Mengubah teks sumber juga mengubah id terjemahan GRIT, jadi
+# terjemahan xtb lama tidak menimpa teks baru ini di locale id.
+# Assert per target, bukan total gabungan: judul wajib >=1 DAN
+# hint wajib >=1, supaya satu yang kena tidak menutupi yang 0.
 python3 - <<'GERAL_PY'
-import pathlib, re
-targets = {
-    "new_tab_page_title": "Jakarta Society Browser",
-    "search_box_hint": "Cari atau ketik alamat",
-    "ntp_search_box_hint": "Cari atau ketik alamat",
-}
-total = 0
-for root in ["chrome/android/java", "components/browser_ui"]:
-    for p in pathlib.Path(root).rglob("strings.xml"):
+import pathlib, re, sys
+# (label, nama message GRD, nama string.xml fallback, nilai baru)
+targets = [
+    ("judul NTP", "IDS_NEW_TAB_TITLE",
+     ["new_tab_title", "new_tab_page_title"], "Jakarta Society Browser"),
+    ("hint cari NTP", "IDS_OMNIBOX_EMPTY_HINT",
+     ["omnibox_empty_hint", "search_box_hint", "ntp_search_box_hint"],
+     "Cari atau ketik alamat"),
+]
+counts = {label: 0 for label, _, _, _ in targets}
+for root in ["chrome", "components"]:
+    base = pathlib.Path(root)
+    if not base.exists():
+        continue
+    files = [p for pat in ("*.grd", "*.grdp", "strings.xml")
+             for p in base.rglob(pat)]
+    for p in files:
         t = p.read_text(errors="ignore")
         orig = t
-        for name, val in targets.items():
-            t, n = re.subn(r'(name="' + name + r'"[^>]*>)[^<]*(</string>)',
-                           r"\g<1>" + val + r"\g<2>", t)
-            total += n
+        for label, grd_name, xml_names, val in targets:
+            if p.suffix in (".grd", ".grdp"):
+                # Isi message tanpa placeholder <ph>: ganti teksnya saja,
+                # atribut name/desc utuh. Message ber-<ph> tidak disentuh
+                # karena [^<]* berhenti di tag pertama.
+                t, n = re.subn(
+                    r'(<message\s+name="' + grd_name + r'"[^>]*>)[^<]*(</message>)',
+                    r"\g<1>" + val + r"\g<2>", t)
+            else:
+                n = 0
+                for xml_name in xml_names:
+                    t, n1 = re.subn(
+                        r'(<string\s+name="' + xml_name + r'"[^>]*>)[^<]*(</string>)',
+                        r"\g<1>" + val + r"\g<2>", t)
+                    n += n1
+            if n:
+                counts[label] += n
+                print("GERAL-UI string", label, "diganti:", n, "di", p)
         if t != orig:
             p.write_text(t)
-print("GERAL-UI string halaman awal Jakarta Society Browser:", total, "string diganti")
-import sys; sys.exit(0 if total >= 1 else 1)  # GERAL-ASSERT total wajib >=1
+total = sum(counts.values())
+print("GERAL-UI string halaman awal Jakarta Society Browser:", total,
+      "string diganti", counts)
+missing = [label for label, n in counts.items() if n < 1]
+if missing:
+    print("GERAL-ASSERT GAGAL: string halaman awal tidak ditemukan:",
+          ", ".join(missing),
+          "(cek nama message GRD di checkout 159)")
+    sys.exit(1)
 GERAL_PY
 [ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 # Pastikan bundled extensions dist ada walau kosong
@@ -442,11 +487,16 @@ for p in pathlib.Path("chrome/browser/ui/android/night_mode").rglob("NightModeUt
     t, n = re.subn(r"(getThemeSetting\(\)[^}]*?)ThemeType\.SYSTEM_DEFAULT",
                    r"\1ThemeType.DARK", t, flags=re.S)
     if t != orig:
-        p.write_text(t); total += n
-    print("GERAL-UI default tema gelap:", n, "di", p)
+        p.write_text(t)
+    # Post-state: sudah DARK dari patch upstream juga lolos,
+    # yang wajib adalah default akhirnya DARK, bukan jumlah flip.
+    seg = re.search(r"getThemeSetting\(\)[^}]*", t, flags=re.S)
+    dark = bool(seg and "ThemeType.DARK" in seg.group(0))
+    total += 1 if dark else 0
+    print("GERAL-UI default tema gelap: flip", n, "post-state DARK", dark, "di", p)
 print("GERAL-UI default tema gelap total:", total)
 GERAL_FAILS = []
-if total < 1: GERAL_FAILS.append("default tema gelap total 0")
+if total < 1: GERAL_FAILS.append("default tema gelap post-state bukan DARK")
 
 # 1b. Dynamic color: perluas pencarian file feature list.
 # Pola definisi-anchored sama blok pertama (run #25: definisi
@@ -480,11 +530,26 @@ print("GERAL-UI dynamic color total (perluasan post-state; blok pertama sudah as
 p = pathlib.Path("components/search_engines/template_url_prepopulate_data.cc")
 if p.exists():
     t = p.read_text(errors="ignore")
-    t2, n = re.subn(r"\bduckduckgo\.id\b", "google.id", t)
-    if n:
-        p.write_text(t2)
-    print("GERAL-SEARCH default Google (duckduckgo.id -> google.id):", n)
-    if n < 1: GERAL_FAILS.append("search google.id total 0")
+    # Flip HANYA di segmen GetPrepopulatedFallbackSearch: file ini
+    # juga memuat definisi mesin DuckDuckGo sendiri, mengganti
+    # semua duckduckgo.id di file akan merusak entri pilihannya.
+    n = 0
+    ok = False
+    for m in re.finditer(r"GetPrepopulatedFallbackSearch", t):
+        seg = t[m.start():m.start() + 2000]
+        end = seg.find("\n}\n")
+        if end >= 0:
+            seg = seg[:end]
+        if "duckduckgo.id" in seg or "google.id" in seg:
+            seg2, n = re.subn(r"\bduckduckgo\.id\b", "google.id", seg)
+            if n:
+                t = t[:m.start()] + seg2 + t[m.start() + len(seg):]
+                p.write_text(t)
+            ok = "google.id" in seg2 and "duckduckgo.id" not in seg2
+            break
+    print("GERAL-SEARCH default Google: flip", n,
+          "post-state fallback google.id", ok)
+    if not ok: GERAL_FAILS.append("search fallback bukan google.id")
 else:
     print("GERAL-SEARCH file prepopulate tidak ada")
     GERAL_FAILS.append("file template_url_prepopulate_data.cc tidak ada")
@@ -495,20 +560,39 @@ else:
 # challenge, jadi widget kosong/spinner. Kembalikan default
 # Chromium (izinkan) untuk pref block_third_party_cookies.
 # Bukan bypass CAPTCHA: challenge tetap harus dijawab Geral.
+# Patch Vanadium "disable third party cookies by default" ada di
+# components/content_settings/core/browser/cookie_settings.cc,
+# CookieSettings::RegisterProfilePrefs:
+# RegisterBooleanPref(prefs::kBlockThirdPartyCookies, true).
+# File itu tidak memuat literal "block_third_party_cookies"
+# (literalnya di pref_names.cc), jadi gate lama yang menuntut
+# literal itu melewatkan file sasarannya sendiri. Gate sekarang
+# menerima nama konstantanya juga, dan assert-nya post-state:
+# registrasi pref itu wajib berakhir false, sudah false dari
+# upstream juga lolos.
 total = 0
 for root in ["chrome/browser/prefs", "components/content_settings/core/browser",
              "chrome/browser/content_settings"]:
     for p in pathlib.Path(root).rglob("*.cc"):
         t = p.read_text(errors="ignore")
-        if "block_third_party_cookies" not in t:
+        if "kBlockThirdPartyCookies" not in t and \
+           "block_third_party_cookies" not in t:
             continue
-        t2, n = re.subn(r"(block_third_party_cookies\"?\s*,\s*)true\b", r"\1false", t)
-        t2, n2 = re.subn(r"(kBlockThirdPartyCookies[^;]*?,\s*)true(\s*\))", r"\1false\2", t2)
+        t2, n = re.subn(
+            r"(RegisterBooleanPref\(\s*(?:prefs::)?kBlockThirdPartyCookies\s*,\s*)true\b",
+            r"\1false", t)
+        t2, n2 = re.subn(r"(block_third_party_cookies\"?\s*,\s*)true\b", r"\1false", t2)
         if t2 != t:
-            p.write_text(t2); total += n + n2
-            print("GERAL-CAPTCHA cookie pihak ketiga diizinkan:", n + n2, "di", p)
+            p.write_text(t2); t = t2
+        post = re.findall(
+            r"RegisterBooleanPref\(\s*(?:prefs::)?kBlockThirdPartyCookies\s*,\s*(true|false)\b",
+            t)
+        ok = bool(post) and all(v == "false" for v in post)
+        total += 1 if ok else 0
+        print("GERAL-CAPTCHA cookie pihak ketiga: flip", n + n2,
+              "post-state registrasi", post, "di", p)
 print("GERAL-CAPTCHA total:", total)
-if total < 1: GERAL_FAILS.append("captcha cookie total 0 (pola Vanadium berubah, perbaiki pola dari checkout asli)")
+if total < 1: GERAL_FAILS.append("captcha cookie post-state bukan false (registrasi kBlockThirdPartyCookies tidak ditemukan/masih true)")
 
 # 5. LoadAllTabsAtStartup TIDAK dicabut lagi (koreksi 31 Des 2026):
 # riset upstream membuktikan trio kLoadAllTabsAtStartup +
@@ -558,8 +642,15 @@ for cand in ["extensions/browser/service_worker_task_queue.cc",
     if not p.exists():
         continue
     t = p.read_text(errors="ignore")
-    t2, n = re.subn(r"((?:void|bool) ServiceWorkerTaskQueue::(?:DidStartWorkerFail|DidRegisterServiceWorker)\([^)]*\) \{)",
-                    r'\1 LOG(ERROR) << "GERAL-SW service worker registration/start failure path"; // GERAL-SW', t)
+    # Signature upstream multi-baris, mis. DidStartWorkerFail(
+    # const SequencedContextId& context_id, base::Time start_time,
+    # content::StatusCodeResponse status) { -- [^)]* lama sebenarnya
+    # menjangkau newline, tapi berhenti di kurung pertama di dalam
+    # parameter bila ada. Pola sekarang menambatkan ke kurung tutup
+    # yang diikuti kurung kurawal buka di akhir signature.
+    t2, n = re.subn(r"((?:void|bool) ServiceWorkerTaskQueue::(?:DidStartWorkerFail|DidRegisterServiceWorker)\b.*?\)\s*\{)",
+                    r'\1 LOG(ERROR) << "GERAL-SW service worker registration/start failure path"; // GERAL-SW',
+                    t, flags=re.S)
     if t2 != t:
         p.write_text(t2); total += n
         print("GERAL-SW log ditanam:", n, "di", cand)
@@ -697,9 +788,9 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
         t = p.read_text(errors="ignore")
         if "DynamicColors." not in t and "applyDynamicColorToActivity" not in t:
             continue
-        t2, n = re.subn(r"DynamicColors\.(?:applyToActivit\w*|wrapContextIfAvailable)\([^;]*\);",
+        t2, n = re.subn(r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\([^;]*\);",
                         "/* GERAL-UI dynamic color dimatikan */", t)
-        t2, n2 = re.subn(r"\w*\.?applyDynamicColorToActivity\([^;]*\);",
+        t2, n2 = re.subn(r"\w*\.?applyDynamicColorToActivity\s*\([^;]*\);",
                         "/* GERAL-UI dynamic color NTP dimatikan */", t2)
         n += n2
         if t2 != t:
@@ -711,7 +802,7 @@ print("GERAL-UI DynamicColors Java total:", total)
 gate = 0
 for p in pathlib.Path("chrome/android/java").rglob("ChromeBaseAppCompatActivity.java"):
     t = p.read_text(errors="ignore")
-    t2, n = re.subn(r"(boolean shouldApplyDynamicColors\(\) \{)",
+    t2, n = re.subn(r"(boolean\s+shouldApplyDynamicColors\s*\(\s*\)\s*\{)",
                     r"\1 if (true) return false; // GERAL-UI", t)
     if t2 != t:
         p.write_text(t2); gate += n
@@ -766,7 +857,9 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
     if not pathlib.Path(root).exists(): continue
     for fp in pathlib.Path(root).rglob("*.java"):
         txt = fp.read_text(errors="ignore")
-        left += txt.count("DynamicColors.applyToActivit") + txt.count("DynamicColors.wrapContextIfAvailable")
+        left += len(re.findall(
+            r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\(",
+            txt))
 print("GERAL-UI panggilan DynamicColors tersisa:", left)
 if left: GERAL_FAILS.append(f"panggilan DynamicColors tersisa {left}")
 if GERAL_FAILS:
@@ -807,6 +900,13 @@ for feat in trio:
 anchor = "feature_overrides.EnableFeature(chrome::android::kChromeNativeUrlOverriding);"
 if anchor not in t:
     fails.append("anchor kChromeNativeUrlOverriding tidak ada (sed upstream tidak kena)")
+elif re.search(r"^\s*#if\s+0\b.*?" + re.escape(anchor), t,
+               flags=re.S | re.M) and \
+        t.rfind("#endif", 0, t.find(anchor)) < t.rfind("#if 0", 0, t.find(anchor)):
+    # Anchor di dalam blok #if 0 Titanium: trio yang disisipkan
+    # sesudahnya ikut mati walau hitungannya 1. Itu kegagalan
+    # nyata, bukan dilonggarkan.
+    fails.append("anchor kChromeNativeUrlOverriding di dalam #if 0 (trio ikut mati)")
 else:
     ins = anchor + "\n" + "\n".join(
         f"feature_overrides.EnableFeature({f}); // GERAL-CRASH-UPSTREAM" for f in trio)
@@ -832,10 +932,14 @@ for fp in cands:
         seg2, n = re.subn(r"\bfalse\b", "true", seg, count=1)
     if n:
         fp.write_text(txt[:m.start()] + seg2 + txt[m.start()+400:])
-        done += n
+        seg = seg2
+    # Post-state: default akhirnya true. Sudah true dari upstream
+    # juga lolos; flip 0 bukan kegagalan, tidak ketemu yang gagal.
+    if re.search(r"(?:defaultValue\s*=\s*true|\btrue\b)", seg):
+        done += 1
         print("GERAL-CRASH-UPSTREAM CachedFlag sLoadAllTabsAtStartup default true di", fp)
 print("GERAL-CRASH-UPSTREAM CachedFlag total:", done)
-if done != 1: fails.append(f"CachedFlag sLoadAllTabsAtStartup total {done} != 1 (verifikasi pola di checkout 159)")
+if done != 1: fails.append(f"CachedFlag sLoadAllTabsAtStartup post-state total {done} != 1 (verifikasi pola di checkout 159)")
 if fails:
     print("GERAL-ASSERT GAGAL crash-upstream:", "; ".join(fails)); sys.exit(1)
 print("GERAL-CRASH-UPSTREAM assert lolos: trio 1x + CachedFlag true")
@@ -862,6 +966,22 @@ python3 - <<'GERAL_PY'
 import pathlib, re
 p = pathlib.Path("chrome/browser/extensions/api/tabs/tabs_event_router.cc")
 t = p.read_text(errors="ignore")
+# Catat handler mana yang ASLINYA punya CHECK(contents/tab/...)
+# sebelum patch. Assert lama menuntut guard di semua handler
+# daftar tetap, termasuk handler yang aslinya tidak punya CHECK
+# sama sekali (mis. OnHighlightedTabsChanged) -- handler seperti
+# itu tidak akan pernah dapat guard dari penggantian CHECK, jadi
+# assert-nya gagal walau tidak ada abort yang tersisa. Yang wajib
+# sekarang: setiap CHECK asli terganti guard, tidak ada CHECK
+# tersisa, dan OnTabAdded (titik crash bugreport) berguard.
+orig_checks = {}
+for seg0 in re.split(r"(?=void TabsEventRouter::)", t):
+    m0 = re.match(r"void TabsEventRouter::(\w+)", seg0)
+    if m0:
+        orig_checks[m0.group(1)] = len(re.findall(
+            r"CHECK\((?:contents|web_contents|tab_contents|tab)\);", seg0))
+print("GERAL-CRASH CHECK asli per handler:",
+      {k: v for k, v in orig_checks.items() if v})
 total = 0
 # Segment per fungsi agar continue hanya di loop UpdateTabIndices.
 parts = re.split(r"(?=void TabsEventRouter::)", t)
@@ -891,8 +1011,10 @@ p.write_text("".join(parts))
 print("GERAL-CRASH tabs_event_router guard null total:", total)
 import sys
 final = p.read_text(errors="ignore")
-if total < 5:
-    print("GERAL-ASSERT GAGAL: guard TabsEventRouter total", total, "< 5, pola upstream berubah")
+orig_total = sum(orig_checks.values())
+if total < orig_total:
+    print("GERAL-ASSERT GAGAL: guard TabsEventRouter total", total,
+          "< CHECK asli", orig_total, ", ada CHECK yang tidak terganti")
     sys.exit(1)
 if "CHECK(contents);" in final or "CHECK(web_contents);" in final:
     print("GERAL-ASSERT GAGAL: CHECK(contents/web_contents) masih tersisa di tabs_event_router.cc")
@@ -906,10 +1028,15 @@ for fn in ["OnTabAdded","OnActiveTabChanged","OnTabRemoved","OnTabMoved",
            "OnHighlightedTabsChanged","UpdateTabIndices"]:
     seg = [s for s in re.split(r"(?=void TabsEventRouter::)", final)
            if s.startswith("void TabsEventRouter::" + fn)]
-    if seg and "GERAL-CRASH" not in seg[0]:
-        print("GERAL-ASSERT GAGAL: handler", fn, "tanpa guard GERAL-CRASH")
+    had_check = orig_checks.get(fn, 0)
+    if seg and had_check and "GERAL-CRASH" not in seg[0]:
+        print("GERAL-ASSERT GAGAL: handler", fn, "punya", had_check,
+              "CHECK asli tapi tanpa guard GERAL-CRASH")
         sys.exit(1)
-    print("GERAL-CRASH handler", fn, ":", "guard ada" if seg else "tidak ada di file (catat)")
-print("GERAL-CRASH assert lolos: total>=5, CHECK contents bersih, guard per handler")
+    print("GERAL-CRASH handler", fn, ":",
+          "guard ada" if seg and "GERAL-CRASH" in seg[0]
+          else "tanpa CHECK asli (catat)" if seg
+          else "tidak ada di file (catat)")
+print("GERAL-CRASH assert lolos: semua CHECK asli terganti guard, CHECK contents bersih")
 GERAL_PY
 [ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
