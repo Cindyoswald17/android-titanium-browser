@@ -256,48 +256,90 @@ for f in $(grep -rl '#202124\|#292A2D\|#303134' chrome/android/java/res*/values*
   sed -i 's/#202124/#12081F/g; s/#292A2D/#1B1030/g; s/#303134/#2A1B47/g' "$f" || true
 done
 # Matikan dynamic color Material You (warna wallpaper cokelat di
-# Vivo Y18 menimpa tema ungu). Run #23 dry-run (31 Des 2026)
-# membuktikan assert lama "flip total >=1" salah sasaran: total 0
-# di chrome_feature_list.cc padahal definisi upstream 159 ada
-# (kDynamicColorAndroid { "DynamicColorAndroid",
-# base::FEATURE_ENABLED_BY_DEFAULT }) dan regex lama cocok ke
-# bentuk itu -- artinya patch Vanadium/Titanium yang diterapkan
-# sync_chromium SEBELUM patch.sh sudah mematikannya duluan.
-# Assert yang benar adalah post-state, bukan jumlah flip kita:
-# definisi wajib ADA dan berakhir FEATURE_DISABLED_BY_DEFAULT.
-# Masih enabled -> kita balik. Definisi hilang / masih enabled
-# sesudah flip -> gagal. Sudah disabled dari upstream patch ->
-# lolos dengan bukti hitungan pre-state di log, bukan dilonggarkan.
+# Vivo Y18 menimpa tema ungu).
+# Bukti run #23 + #25 dry-run (31 Des 2026): definisi
+# kDynamicColorAndroid TIDAK ADA SAMA SEKALI di
+# chrome/browser/flags/android/chrome_feature_list.cc checkout
+# Titanium/Vanadium 159 (pre-state definisi 0 enabled 0 disabled
+# 0) -- bukan "sudah disabled patch upstream" seperti dugaan
+# perbaikan run #23. Upstream Chromium sekarang menjalankan
+# dynamic color tanpa feature C++ itu: docs/ui/android/
+# dynamic_colors.md menyebut ChromeBaseAppCompatActivity.
+# applyThemeOverlays() memanggil DynamicColors.
+# applyToActivityIfAvailable() langsung, dan choke point-nya
+# shouldApplyDynamicColors() di Java. Blok UI 31Des di bawah
+# yang meng-assert jalur Java itu (gate dipaksa false, semua
+# panggilan DynamicColors dinetralkan, sisa 0, fail-fast).
+# Blok ini tetap jujur dua arah:
+# - Definisi feature dicari di SEMUA file feature-list kandidat
+#   (chrome flags .cc/.h, ui/android, browser_ui styles).
+#   Ketemu -> wajib berakhir FEATURE_DISABLED_BY_DEFAULT,
+#   enabled tersisa = gagal.
+# - Tidak ketemu di mana pun -> ketiadaan itu hanya lolos bila
+#   gate Java shouldApplyDynamicColors terbukti ada di checkout
+#   (jalur penggantinya nyata dan di-assert blok 31Des).
+#   Definisi tidak ada DAN gate Java tidak ada = gagal, karena
+#   berarti kita tidak tahu dynamic color dikendalikan dari mana.
 python3 - <<'GERAL_PY'
 import pathlib, re, sys
-p = pathlib.Path("chrome/browser/flags/android/chrome_feature_list.cc")
-if not p.exists():
-    print("GERAL-UI dynamic color: file tidak ada", p)
-    sys.exit(1)
-t = p.read_text(errors="ignore")
+candidates = [
+    "chrome/browser/flags/android/chrome_feature_list.cc",
+    "chrome/browser/flags/android/chrome_feature_list.h",
+    "ui/android/ui_feature_list.cc",
+    "ui/android/ui_feature_list.h",
+    "components/browser_ui/styles/android/browser_ui_style_features.cc",
+    "components/browser_ui/styles/android/browser_ui_style_features.h",
+]
 # Definisi persis, bukan entri array kFeaturesExposedToJava.
 pat = re.compile(
     r"(kDynamicColor(?:Buttons)?Android\s*\{\s*"
     r"\"DynamicColor(?:Buttons)?Android\"\s*,\s*base::)"
     r"FEATURE_(ENABLED|DISABLED)_BY_DEFAULT")
-found = pat.findall(t)
-pre_enabled = sum(1 for _, s in found if s == "ENABLED")
-pre_disabled = sum(1 for _, s in found if s == "DISABLED")
-print("GERAL-UI dynamic color pre-state: definisi", len(found),
-      "enabled", pre_enabled, "sudah disabled", pre_disabled, "di", p)
-t2, n = pat.subn(r"\1FEATURE_DISABLED_BY_DEFAULT", t)
-if t2 != t:
-    p.write_text(t2)
-    t = t2
-post = pat.findall(t)
-post_enabled = sum(1 for _, s in post if s == "ENABLED")
-post_disabled = sum(1 for _, s in post if s == "DISABLED")
-print("GERAL-UI dynamic color dimatikan:", pre_enabled,
-      "feature; post-state definisi", len(post),
-      "enabled", post_enabled, "disabled", post_disabled)
+decl = re.compile(r"extern const base::Feature kDynamicColor(?:Buttons)?Android\s*;")
+searched = []
+post_enabled = post_disabled = declarations = 0
+for name in candidates:
+    p = pathlib.Path(name)
+    if not p.exists():
+        print("GERAL-UI dynamic color kandidat tidak ada:", name)
+        continue
+    searched.append(name)
+    t = p.read_text(errors="ignore")
+    found = pat.findall(t)
+    declarations += len(decl.findall(t))
+    pre_e = sum(1 for _, s in found if s == "ENABLED")
+    pre_d = sum(1 for _, s in found if s == "DISABLED")
+    print("GERAL-UI dynamic color pre-state: definisi", len(found),
+          "enabled", pre_e, "sudah disabled", pre_d, "di", p)
+    t2, _ = pat.subn(r"\1FEATURE_DISABLED_BY_DEFAULT", t)
+    if t2 != t:
+        p.write_text(t2)
+        t = t2
+    post = pat.findall(t)
+    post_enabled += sum(1 for _, s in post if s == "ENABLED")
+    post_disabled += sum(1 for _, s in post if s == "DISABLED")
+print("GERAL-UI dynamic color post-state: file dicari", len(searched),
+      "definisi disabled", post_disabled, "enabled tersisa", post_enabled,
+      "deklarasi header", declarations)
 print("GERAL-UI dynamic color total:", post_disabled)
-# GERAL-ASSERT post-state: >=1 definisi, 0 enabled tersisa.
-sys.exit(0 if len(post) >= 1 and post_enabled == 0 else 1)
+if post_enabled:
+    print("GERAL-ASSERT GAGAL: definisi dynamic color masih enabled")
+    sys.exit(1)
+if post_disabled >= 1:
+    sys.exit(0)
+# Definisi tidak ada di semua kandidat: wajib buktikan gate Java.
+gate_files = [str(p) for p in pathlib.Path("chrome/android/java").rglob(
+    "ChromeBaseAppCompatActivity.java")
+    if "shouldApplyDynamicColors" in p.read_text(errors="ignore")]
+print("GERAL-UI dynamic color definisi C++ tidak ada; gate Java "
+      "shouldApplyDynamicColors ditemukan di:", gate_files)
+if gate_files:
+    print("GERAL-UI dynamic color dikendalikan gate Java, "
+          "di-assert blok UI 31Des di bawah")
+    sys.exit(0)
+print("GERAL-ASSERT GAGAL: definisi C++ tidak ada dan gate Java "
+      "shouldApplyDynamicColors tidak ditemukan")
+sys.exit(1)
 GERAL_PY
 [ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
 # Tulisan nama di halaman awal: judul tab baru + hint kotak cari NTP.
@@ -407,8 +449,9 @@ GERAL_FAILS = []
 if total < 1: GERAL_FAILS.append("default tema gelap total 0")
 
 # 1b. Dynamic color: perluas pencarian file feature list.
-# Pola definisi-anchored sama blok pertama (run #23: flip bisa 0
-# karena sudah disabled patch upstream; yang dihitung post-state).
+# Pola definisi-anchored sama blok pertama (run #25: definisi
+# memang tidak ada di checkout 159; blok pertama meng-assert
+# ketiadaan + gate Java, di sini hitungan post-state saja).
 total = 0
 pat_dc = re.compile(
     r"(kDynamicColor(?:Buttons)?Android\s*\{\s*"
