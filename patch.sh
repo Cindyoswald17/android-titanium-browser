@@ -242,7 +242,18 @@ geral_run_py() {
   out=$(python3 - "$@" 2>&1); rc=$?
   printf '%s\n' "$out"
   if [ "$rc" -ne 0 ]; then
-    detail=$(printf '%s\n' "$out" | grep -m1 -E 'GERAL-ASSERT GAGAL|GERAL-CRASH-UPSTREAM GAGAL|GERAL-FIX GAGAL|Traceback|Error:' || true)
+    # Run #35: grep pertama hanya mengangkat baris "Traceback
+    # (most recent call last):" yang tidak menyebut akar.
+    # Prioritas: baris GERAL-ASSERT, lalu baris exception
+    # terakhir (NameError: ...), lalu baris non-kosong terakhir.
+    detail=$(printf '%s\n' "$out" | grep -m1 -E 'GERAL-ASSERT GAGAL|GERAL-CRASH-UPSTREAM GAGAL|GERAL-FIX GAGAL' || true)
+    if [ -z "$detail" ]; then
+      detail=$(printf '%s\n' "$out" | grep -E '^[A-Za-z_.]*(Error|Exception|Interrupt|Exit)(:|$)' | tail -n 1 || true)
+    fi
+    if [ -z "$detail" ]; then
+      detail=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1 || true)
+    fi
+    detail=$(printf '%s' "$detail" | cut -c1-500 | sed 's/%/%25/g; s/\r/%0D/g')
     [ -n "$detail" ] && echo "::error title=GERAL-ASSERT GAGAL::$detail"
   fi
   return $rc
@@ -890,6 +901,30 @@ tone = {0:"#12081F",4:"#12081F",6:"#160B26",10:"#1B1030",12:"#1B1030",
         17:"#241543",20:"#2A1B47",22:"#2A1B47",24:"#33205A",30:"#3B2566",
         40:"#6D28D9",50:"#7C3AED",60:"#8B5CF6",70:"#A78BFA",80:"#C084FC",
         90:"#E9D5FF",95:"#F3E8FF",98:"#FAF5FF",99:"#FDFBFF",100:"#FFFFFF"}
+# Run #35 (2 Jan 2027): loop values-v31 ini TERHAPUS tidak
+# sengaja saat scanner DynamicColors disisipkan di 17bca3e,
+# menyisakan GERAL_V31_TOTAL tak terdefinisi -> NameError
+# traceback di blok ini dan material_dynamic_ tidak pernah
+# ditulis ulang. Dipulihkan persis dari 7a62045 (yang lolos
+# blok ini di run #34) + fallback nama tanpa tone.
+total = 0
+for root in ["chrome/android/java","chrome/browser/ui/android",
+             "components/browser_ui","ui/android/java"]:
+    if not pathlib.Path(root).exists():
+        continue
+    for p in pathlib.Path(root).rglob("values-v31/colors.xml"):
+        t = p.read_text(errors="ignore"); orig = t
+        def repl(m):
+            return tone.get(int(m.group(1)), "#6D28D9")
+        t, n = re.subn(r"@(?:android:)?color/material_dynamic_\w+?(\d+)\b", repl, t)
+        t, n2 = re.subn(r"@(?:android:)?color/material_dynamic_\w+\b",
+                        "#6D28D9", t)
+        n += n2
+        if t != orig:
+            p.write_text(t); total += n
+            print("GERAL-UI dynamic v31 ditulis ulang ungu:", n, "di", p)
+print("GERAL-UI dynamic v31 total:", total)
+GERAL_V31_TOTAL = total
 total = 0
 # Audit 2 Jan 2027: regex lama DynamicColors.*?\); (DOTALL)
 # berbahaya dua arah: berhenti di ); pertama di dalam argumen
@@ -905,48 +940,93 @@ def neutralize_dynamic(t, path):
     pos = 0
     count = 0
     bad = []
+    def scan_balanced(s, i):
+        # i = indeks '(' pembuka; kembalikan indeks ')' pasangannya
+        # atau -1. String/char/komentar/text-block dilewati agar
+        # kurung di dalamnya tidak mengacaukan hitungan.
+        depth = 0
+        while i < len(s):
+            c = s[i]
+            if s.startswith('"""', i):
+                j = s.find('"""', i + 3)
+                if j < 0: return -1
+                i = j + 3; continue
+            if s.startswith("//", i):
+                j = s.find("\n", i)
+                i = len(s) if j < 0 else j; continue
+            if s.startswith("/*", i):
+                j = s.find("*/", i + 2)
+                if j < 0: return -1
+                i = j + 2; continue
+            if c in "\"'":
+                q = c; i += 1
+                while i < len(s):
+                    if s[i] == "\\": i += 1
+                    elif s[i] == q: break
+                    i += 1
+                i += 1; continue
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    return i
+            i += 1
+        return -1
+    def first_arg(args):
+        # Argumen pertama pada koma level-atas saja: panggilan
+        # bersarang wrapContextIfAvailable(getContext(a, b))
+        # tidak boleh terpotong di koma dalam.
+        depth = 0; i = 0
+        while i < len(args):
+            c = args[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+            elif c == "," and depth == 0:
+                return args[:i].strip()
+            i += 1
+        return args.strip()
     while True:
         m = pat.search(t, pos)
         if not m:
             out.append(t[pos:])
             break
         method = m.group(1) or m.group(2)
-        depth = 0
-        i = m.end() - 1
-        in_str = None
-        while i < len(t):
-            c = t[i]
-            if in_str:
-                if c == "\\":
-                    i += 1
-                elif c == in_str:
-                    in_str = None
-            elif c in "\"'":
-                in_str = c
-            elif c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
-        if depth != 0:
+        i = scan_balanced(t, m.end() - 1)
+        if i < 0:
             bad.append(f"{path}: kurung DynamicColors tidak seimbang")
             out.append(t[pos:])
             break
         args = t[m.end():i]
         before = t[:m.start()].rstrip()
-        stmt = before.endswith(("{", ";", "}")) or before == ""
+        # Statement: sesudah { ; } : ) (if/for tanpa kurung
+        # kurawal) atau kata else/do/return. Bukan statement:
+        # sesudah = ? -> (assignment/ternary/lambda) -- varian
+        # apply* di sana dicatat gagal, tidak ditebak.
+        pure_stmt = (before == "" or before[-1] in "{;}:)"
+                     or re.search(r"\b(else|do)$", before))
+        stmt = pure_stmt or re.search(r"\breturn$", before)
         after = t[i + 1:i + 2]
         out.append(t[pos:m.start()])
-        if stmt and after == ";":
+        # wrapContextIfAvailable mengembalikan Context: sebagai
+        # ekspresi (return/assignment) wajib diganti argumen
+        # pertamanya, BUKAN komentar (return /* */; tidak
+        # compile di method non-void). Sebagai statement murni
+        # hasilnya dibuang, komentar+; yang benar (argumen
+        # telanjang bukan statement Java yang sah).
+        if pure_stmt and after == ";":
             out.append("/* GERAL-UI dynamic color dimatikan */;")
             pos = i + 2
             count += 1
         elif method == "wrapContextIfAvailable":
-            first = args.split(",")[0].strip()
-            out.append(first)
+            out.append(first_arg(args))
             pos = i + 1
+            count += 1
+        elif stmt and after == ";":
+            out.append("/* GERAL-UI dynamic color dimatikan */;")
+            pos = i + 2
             count += 1
         else:
             bad.append(f"{path}: {method} sebagai ekspresi, tidak dinetralkan")
@@ -977,10 +1057,15 @@ if GERAL_DYN_BAD:
 gate = 0
 for p in pathlib.Path("chrome/android/java").rglob("ChromeBaseAppCompatActivity.java"):
     t = p.read_text(errors="ignore")
-    t2, n = re.subn(r"(boolean\s+shouldApplyDynamicColors\s*\(\s*\)\s*\{)",
+    t2, n = re.subn(r"(boolean\s+shouldApplyDynamicColors\s*\(\s*\)\s*\{)"
+                    r"(?!\s*if \(true\) return false; // GERAL-UI)",
                     r"\1 if (true) return false; // GERAL-UI", t)
+    if n == 0 and "shouldApplyDynamicColors" in t and \
+       "if (true) return false; // GERAL-UI" in t:
+        n = 1  # sudah terpasang dari run patch sebelumnya
     if t2 != t:
-        p.write_text(t2); gate += n
+        p.write_text(t2)
+    gate += n
 print("GERAL-UI shouldApplyDynamicColors dipaksa false:", gate)
 # dynamicColorThemeOverlay: hitung saja dulu. Mengarahkan ke overlay
 # ungu statis butuh definisi style terverifikasi di checkout 159;
@@ -1036,7 +1121,8 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
     for fp in pathlib.Path(root).rglob("*.java"):
         txt = fp.read_text(errors="ignore")
         left += len(re.findall(
-            r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\(",
+            r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\("
+            r"|\w+\.applyDynamicColorToActivity\s*\(",
             txt))
 print("GERAL-UI panggilan DynamicColors tersisa:", left)
 if left: GERAL_FAILS.append(f"panggilan DynamicColors tersisa {left}")
