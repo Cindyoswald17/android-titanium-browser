@@ -229,6 +229,7 @@ export PATCHED=1
 # ============================================================
 geral_fail() {
   echo "GERAL-ASSERT GAGAL: $1 -- berhenti sebelum compile, jangan install APK dari run ini"
+  echo "::error title=GERAL-ASSERT GAGAL::$1"
   exit 1
 }
 
@@ -341,7 +342,7 @@ print("GERAL-ASSERT GAGAL: definisi C++ tidak ada dan gate Java "
       "shouldApplyDynamicColors tidak ditemukan")
 sys.exit(1)
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok dynamic color pertama gagal (lihat traceback GERAL di log)"
 # Tulisan nama di halaman awal: judul tab baru + hint kotak cari NTP.
 # Bukti run #26 dry-run (31 Des 2026): blok lama mencari
 # strings.xml bernama new_tab_page_title/search_box_hint dan
@@ -410,7 +411,7 @@ if missing:
           "(cek nama message GRD di checkout 159)")
     sys.exit(1)
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok string halaman awal gagal (lihat traceback GERAL di log)"
 # Pastikan bundled extensions dist ada walau kosong
 mkdir -p titanium/dist
 [ -f titanium/dist/BUILD.gn ] || cp $SCRIPT_DIR/extensions/BUILD.gn titanium/dist/BUILD.gn
@@ -634,7 +635,7 @@ if GERAL_FAILS:
     print("GERAL-ASSERT GAGAL blok 30Des malam:", "; ".join(GERAL_FAILS))
     import sys; sys.exit(1)
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok 30Des malam tema/search/captcha gagal (lihat traceback GERAL di log)"
 
 # 1c. Warna diperluas. Bukti run #29 dry-run (1 Jan 2027):
 # assert ungu gagal karena dua kesalahan pola lama:
@@ -754,9 +755,9 @@ for cand in ["extensions/browser/service_worker_task_queue.cc",
     # menjangkau newline, tapi berhenti di kurung pertama di dalam
     # parameter bila ada. Pola sekarang menambatkan ke kurung tutup
     # yang diikuti kurung kurawal buka di akhir signature.
-    t2, n = re.subn(r"((?:void|bool) ServiceWorkerTaskQueue::(?:DidStartWorkerFail|DidRegisterServiceWorker)\b.*?\)\s*\{)",
+    t2, n = re.subn(r"(^(?:void|bool) ServiceWorkerTaskQueue::(?:DidStartWorkerFail|DidRegisterServiceWorker)\b.*?\)\s*\{)",
                     r'\1 LOG(ERROR) << "GERAL-SW service worker registration/start failure path"; // GERAL-SW',
-                    t, flags=re.S)
+                    t, flags=re.S | re.M)
     if t2 != t:
         p.write_text(t2); total += n
         print("GERAL-SW log ditanam:", n, "di", cand)
@@ -837,7 +838,7 @@ open(build_path, "w").write(build)
 print("GERAL-BRIDGE Nerds Bridge dibundel: id", ext_id, "versi", version, "byte", len(crx))
 assert len(crx) > 1000 and crx[:4] == b"Cr24", "CRX3 tidak valid"
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok GERAL-BRIDGE pack CRX gagal (lihat traceback GERAL di log)"
 [ -s titanium/dist/nerds-bridge.crx ] || geral_fail "titanium/dist/nerds-bridge.crx kosong/tidak ada"
 grep -q 'nerds-bridge.crx' titanium/dist/bundled.json || geral_fail "bundled.json tidak memuat entri nerds-bridge.crx"
 grep -q 'extensions/nerds-bridge.crx' titanium/dist/BUILD.gn || geral_fail "BUILD.gn tidak mendaftarkan extensions/nerds-bridge.crx"
@@ -894,10 +895,10 @@ for root in ["chrome/android/java","chrome/browser/ui/android",
         t = p.read_text(errors="ignore")
         if "DynamicColors." not in t and "applyDynamicColorToActivity" not in t:
             continue
-        t2, n = re.subn(r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\([^;]*\);",
-                        "/* GERAL-UI dynamic color dimatikan */", t)
-        t2, n2 = re.subn(r"\w*\.?applyDynamicColorToActivity\s*\([^;]*\);",
-                        "/* GERAL-UI dynamic color NTP dimatikan */", t2)
+        t2, n = re.subn(r"DynamicColors\s*\.\s*(?:applyToActivit\w*|wrapContextIfAvailable)\s*\(.*?\);",
+                        "/* GERAL-UI dynamic color dimatikan */", t, flags=re.S)
+        t2, n2 = re.subn(r"\w+\.applyDynamicColorToActivity\s*\(.*?\);",
+                        "/* GERAL-UI dynamic color NTP dimatikan */", t2, flags=re.S)
         n += n2
         if t2 != t:
             p.write_text(t2); total += n
@@ -975,7 +976,7 @@ if GERAL_FAILS:
     print("GERAL-ASSERT GAGAL blok UI 31Des:", "; ".join(GERAL_FAILS))
     import sys; sys.exit(1)
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok UI 31Des dynamic color gagal (lihat traceback GERAL di log)"
 
 # ============================================================
 # GERAL-CRASH-UPSTREAM 31 Des 2026: akar crash tab restore.
@@ -1088,7 +1089,7 @@ for seg0 in re.split(r"(?=void TabsEventRouter::)", t):
     m0 = re.match(r"void TabsEventRouter::(\w+)", seg0)
     if m0:
         orig_checks[m0.group(1)] = len(re.findall(
-            r"CHECK\((?:contents|web_contents|tab_contents|tab)\);", seg0))
+            r"\bCHECK\((?:contents|web_contents|tab_contents|tab)\);", seg0))
 print("GERAL-CRASH CHECK asli per handler:",
       {k: v for k, v in orig_checks.items() if v})
 total = 0
@@ -1096,16 +1097,16 @@ total = 0
 parts = re.split(r"(?=void TabsEventRouter::)", t)
 for i, seg in enumerate(parts):
     if seg.startswith("void TabsEventRouter::UpdateTabIndices"):
-        seg, n = re.subn(r"CHECK\(web_contents\);",
+        seg, n = re.subn(r"\bCHECK\(web_contents\);",
                          "if (!web_contents) continue; // GERAL-CRASH tab lazy", seg)
     elif seg.startswith("void TabsEventRouter::"):
-        seg, n1 = re.subn(r"CHECK\(contents\);",
+        seg, n1 = re.subn(r"\bCHECK\(contents\);",
                           "if (!contents) return; // GERAL-CRASH tab lazy", seg)
-        seg, n2 = re.subn(r"CHECK\(tab_contents\);",
+        seg, n2 = re.subn(r"\bCHECK\(tab_contents\);",
                           "if (!tab_contents) return; // GERAL-CRASH tab lazy", seg)
-        seg, n3 = re.subn(r"CHECK\(web_contents\);",
+        seg, n3 = re.subn(r"\bCHECK\(web_contents\);",
                           "if (!web_contents) return; // GERAL-CRASH tab lazy", seg)
-        seg, n4 = re.subn(r"CHECK\(tab\);",
+        seg, n4 = re.subn(r"\bCHECK\(tab\);",
                           "if (!tab) return; // GERAL-CRASH tab lazy", seg)
         n = n1 + n2 + n3 + n4
         if seg.startswith("void TabsEventRouter::FaviconUrlUpdated"):
@@ -1125,7 +1126,7 @@ if total < orig_total:
     print("GERAL-ASSERT GAGAL: guard TabsEventRouter total", total,
           "< CHECK asli", orig_total, ", ada CHECK yang tidak terganti")
     sys.exit(1)
-if "CHECK(contents);" in final or "CHECK(web_contents);" in final:
+if re.search(r"\bCHECK\((?:contents|web_contents)\);", final):
     print("GERAL-ASSERT GAGAL: CHECK(contents/web_contents) masih tersisa di tabs_event_router.cc")
     sys.exit(1)
 on_added = [s for s in re.split(r"(?=void TabsEventRouter::)", final)
@@ -1148,4 +1149,4 @@ for fn in ["OnTabAdded","OnActiveTabChanged","OnTabRemoved","OnTabMoved",
           else "tidak ada di file (catat)")
 print("GERAL-CRASH assert lolos: semua CHECK asli terganti guard, CHECK contents bersih")
 GERAL_PY
-[ $? -eq 0 ] || geral_fail "blok Python GERAL di atas gagal (lihat traceback)"
+[ $? -eq 0 ] || geral_fail "blok GERAL-CRASH tabs_event_router gagal (lihat traceback GERAL di log)"

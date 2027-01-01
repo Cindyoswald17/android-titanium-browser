@@ -16,6 +16,7 @@ source $SCRIPT_DIR/patch.sh
 GERAL_PATCH_RC=$?
 if [ "$GERAL_PATCH_RC" -ne 0 ]; then
     echo "GERAL-ASSERT GAGAL: patch.sh rc=$GERAL_PATCH_RC, berhenti sebelum gn/compile"
+    echo "::error title=GERAL-ASSERT GAGAL::patch.sh rc=$GERAL_PATCH_RC (assert spesifik di anotasi sebelumnya)"
     exit 1
 fi
 echo "GERAL patch.sh selesai rc=0, semua assert GERAL lolos"

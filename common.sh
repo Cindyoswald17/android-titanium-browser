@@ -56,6 +56,7 @@ set_keys() {
         # untuk membuat build GAGAL bila secrets belum dipasang.
         if [ "${GERAL_REQUIRE_STABLE_KEYSTORE:-0}" = "1" ]; then
             echo "GERAL-ASSERT GAGAL: secrets keystore kosong dan GERAL_REQUIRE_STABLE_KEYSTORE=1"
+            echo "::error title=GERAL-ASSERT GAGAL::secrets keystore kosong dan GERAL_REQUIRE_STABLE_KEYSTORE=1"
             exit 1
         fi
         echo "GERAL PERINGATAN: secrets keystore kosong, signature APK akan berganti (uninstall wajib)"
