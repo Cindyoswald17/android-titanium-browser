@@ -29,8 +29,19 @@ if [ "${GERAL_PATCH_DRY_RUN:-0}" = "1" ] || [ -f "$SCRIPT_DIR/PATCH_DRY_RUN" ]; 
     git diff --stat
     git diff --name-status | head -100
     git status --porcelain | head -100
-    echo "GERAL-PATCH-DRY-RUN lolos, keluar tanpa compile"
-    exit 0
+    # Run #36 (2 Jan 2027): patch+assert LOLOS (step Build sukses),
+    # tetapi exit 0 di sini membuat step workflow berikutnya (Set)
+    # gagal menyesatkan karena mencari APK/AAB yang memang tidak
+    # dibuat dry-run, lalu Publish/Attest skipped. Workflow tidak
+    # boleh diedit dari konektor, dan APK placeholder tidak boleh
+    # diterbitkan. Jadi dry-run yang lolos berhenti di sini dengan
+    # anotasi sukses yang eksplisit + exit 1 yang disengaja: run
+    # merah di step Build dengan judul LOLOS = dry-run hijau,
+    # bukan patch gagal. Build penuh hanya sesudah file flag
+    # PATCH_DRY_RUN dihapus dalam commit terpisah yang disetujui.
+    echo "GERAL-PATCH-DRY-RUN LOLOS: semua assert GERAL hijau di checkout asli; berhenti sengaja sebelum gn/compile/Set/Publish, tidak ada APK dari run ini"
+    echo "::notice title=GERAL-PATCH-DRY-RUN LOLOS::Patch dan semua assert GERAL lolos di checkout asli. Run dihentikan sengaja sebelum compile/Set/Publish karena flag PATCH_DRY_RUN masih aktif; tidak ada APK. Ini bukan kegagalan patch."
+    exit 1
 fi
 cp $SCRIPT_DIR/args.gn out/Default/args.gn
 gn gen out/Default # gn args out/Default; echo 'treat_warnings_as_errors = false' >> out/Default/args.gn

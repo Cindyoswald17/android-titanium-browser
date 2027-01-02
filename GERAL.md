@@ -165,6 +165,13 @@ GERAL-SW saja, perilaku menunggu baris error kedua.
 Dry-run: commit file PATCH_DRY_RUN di samping build.sh (atau
 env GERAL_PATCH_DRY_RUN=1), Run workflow biasa, baca total
 GERAL-* + diff di log, hapus flag untuk build penuh.
+Run #36 commit 9498645 (2 Jan 2027): step Build SUKSES =
+patch+semua assert LOLOS di checkout asli; run merah hanya
+karena step Set mencari APK/AAB yang tidak dibuat dry-run.
+Sejak perbaikan sesudah run #36, dry-run lolos berhenti di
+build.sh dengan anotasi ::notice GERAL-PATCH-DRY-RUN LOLOS
++ exit 1 sengaja (Set/Publish skipped, bukan patch gagal,
+tidak ada APK placeholder diterbitkan).
 verify-apk.sh gerbang sesudah sign. Keystore tetap via
 secrets LOCAL_TEST_JKS/STORE_TEST_JKS + pin
 EXPECTED_CERT_SHA256. Detail: FIX-PLAN-BUILD23-20261231.md.
