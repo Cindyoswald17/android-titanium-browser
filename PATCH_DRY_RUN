@@ -1,1 +1,0 @@
-GERAL patch dry-run 31 Dec 2026: build.sh berhenti sesudah patch+assert, tanpa compile/publish APK. Hapus file ini hanya sesudah log dry-run hijau dibaca.
