@@ -177,3 +177,15 @@ secrets LOCAL_TEST_JKS/STORE_TEST_JKS + pin
 EXPECTED_CERT_SHA256. Detail: FIX-PLAN-BUILD23-20261231.md.
 BELUM terbukti sampai dry-run checkout asli + smoke + Vivo.
 Jangan serahkan APK hanya dari workflow success.
+
+Update 2 Jan 2027 malam: run #37 commit 972dbaa dry-run
+GERAL-PATCH-DRY-RUN LOLOS terkonfirmasi. Workflow build.yml
+sudah memetakan env LOCAL_TEST_JKS/STORE_TEST_JKS dari
+repository secrets. common.sh sekarang fail-closed: build
+penuh GAGAL bila kedua secret kosong (keystore sekali pakai
+hanya dengan GERAL_REQUIRE_STABLE_KEYSTORE=0 eksplisit).
+PATCH_DRY_RUN tetap aktif sampai Geral memasang kedua secret
+di Settings > Secrets and variables > Actions dan mengirim
+fingerprint SHA-256 publik untuk pin EXPECTED_CERT_SHA256;
+baru sesudah itu flag dihapus dalam commit tersendiri.
+Private key/password tidak pernah masuk repo/chat/log.

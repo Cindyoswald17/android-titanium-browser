@@ -47,14 +47,14 @@ set_keys() {
         echo $LOCAL_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/local.properties
         echo $STORE_TEST_JKS | base64 -d > $SCRIPT_DIR/keys/test.jks
     else
-        # GERAL-OVERLAY: keystore tes sekali pakai untuk build pertama.
-        # PERINGATAN 31 Des 2026: signature berganti tiap build ->
-        # Geral wajib uninstall, data/pairing/ekstensi hilang tiap
-        # build. Pasang keystore tetap lewat GitHub secrets
-        # LOCAL_TEST_JKS + STORE_TEST_JKS (base64) sekali saja;
-        # lihat FIX-PLAN-BUILD23. Set GERAL_REQUIRE_STABLE_KEYSTORE=1
-        # untuk membuat build GAGAL bila secrets belum dipasang.
-        if [ "${GERAL_REQUIRE_STABLE_KEYSTORE:-0}" = "1" ]; then
+        # GERAL-OVERLAY: sejak 2 Jan 2027 keystore tetap WAJIB
+        # (fail-closed): build GAGAL bila secrets LOCAL_TEST_JKS +
+        # STORE_TEST_JKS (base64) belum dipasang di GitHub Settings
+        # > Secrets and variables > Actions. Workflow build.yml
+        # sudah memetakan kedua secret itu ke env. Keystore tes
+        # sekali pakai hanya bila GERAL_REQUIRE_STABLE_KEYSTORE=0
+        # diset eksplisit (signature berganti, uninstall wajib).
+        if [ "${GERAL_REQUIRE_STABLE_KEYSTORE:-1}" = "1" ]; then
             echo "GERAL-ASSERT GAGAL: secrets keystore kosong dan GERAL_REQUIRE_STABLE_KEYSTORE=1"
             echo "::error title=GERAL-ASSERT GAGAL::secrets keystore kosong dan GERAL_REQUIRE_STABLE_KEYSTORE=1"
             exit 1
